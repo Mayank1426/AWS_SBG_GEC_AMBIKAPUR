@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 
 import click
-from flask import Flask, g, jsonify, render_template, request
+from flask import Flask, g, jsonify, render_template, request, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import Config
@@ -145,6 +145,11 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     @app.route("/health")
     def health_check():
         return jsonify({"status": "ok"}), 200
+
+    # Serve favicon at root path for Google Search & browser crawlers (no 404).
+    @app.route("/favicon.ico")
+    def favicon():
+        return send_from_directory(app.config["STATIC_DIR"], "favicon.ico", mimetype="image/vnd.microsoft.icon")
 
     # Request security & maintenance lifecycle hooks
     @app.before_request

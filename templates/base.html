@@ -6,6 +6,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}{{ site.site_name }} – {{ site.college_name }}{% endblock %}</title>
   <meta name="description" content="{% block meta_description %}{{ site.hero_tagline }}{% endblock %}">
+  <meta name="theme-color" content="#5b21b6">
+  {% if site.site_logo_path and (site.site_logo_path | asset_exists) %}
+    {% set _fav = url_for('static', filename=(site.site_logo_path | asset_path)) %}
+    <link rel="icon" href="{{ _fav }}">
+    <link rel="apple-touch-icon" href="{{ _fav }}">
+  {% else %}
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='favicon.png') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}">
+    <link rel="apple-touch-icon" sizes="192x192" href="{{ url_for('static', filename='favicon.png') }}">
+  {% endif %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">

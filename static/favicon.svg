@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="65%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#5b21b6"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <text x="64" y="60" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="38" fill="#ffffff" letter-spacing="-1">aws</text>
+  <path d="M27 72 C46 88, 82 88, 100 72" fill="none" stroke="#ff9900" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M93 68 L103 71 L98 81" fill="none" stroke="#ff9900" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="64" y="108" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="18" fill="#ddd6fe" letter-spacing="2.2">SBG</text>
+</svg>
