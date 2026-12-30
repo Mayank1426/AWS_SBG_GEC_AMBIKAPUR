@@ -32,6 +32,42 @@ from security import (
 )
 
 
+def _bootstrap_superadmin_from_env(app: Flask) -> None:
+    """Optionally create the initial Super Admin once from env vars (for hosts without shell access)."""
+    username = (os.environ.get("ADMIN_USERNAME") or "").strip()
+    email = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()
+    full_name = (os.environ.get("ADMIN_FULL_NAME") or "").strip()
+    password = os.environ.get("ADMIN_PASSWORD") or ""
+    if not (username and email and full_name and password):
+        return
+
+    with app.app_context():
+        existing_super = query_one("SELECT id FROM admins WHERE role = 'super_admin' LIMIT 1")
+        if existing_super:
+            return
+        if not USERNAME_RE.match(username) or not is_valid_email(email) or len(full_name) < 2:
+            app.logger.warning("Super Admin env bootstrap skipped: invalid username, email, or full name.")
+            return
+        pw_error = validate_password_strength(password)
+        if pw_error:
+            app.logger.warning("Super Admin env bootstrap skipped: %s", pw_error)
+            return
+        conflict = query_one(
+            "SELECT id FROM admins WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)",
+            (username, email),
+        )
+        if conflict:
+            return
+        execute_db(
+            """
+            INSERT INTO admins (username, email, password_hash, full_name, role, is_active)
+            VALUES (?, ?, ?, ?, 'super_admin', 1)
+            """,
+            (username, email, hash_password(password), full_name),
+        )
+        app.logger.info("Initial Super Admin account created from environment variables (%s).", username)
+
+
 def _register_cli_commands(app: Flask) -> None:
     """Register secure interactive / env-driven CLI setup commands."""
 
@@ -103,6 +139,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     # Database lifecycle & idempotent initialization
     app.teardown_appcontext(close_db)
     init_db(app)
+    _bootstrap_superadmin_from_env(app)
 
     # Lightweight health check for Render and uptime keep-awake pings (bypass maintenance mode).
     @app.route("/health")
