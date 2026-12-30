@@ -1,0 +1,85 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Admin Management{% endblock %}
+{% block page_title %}Admin Management{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Admin Management</h1>
+    <p>Super Admin only. Create accounts, assign roles, activate/deactivate access, and securely reset passwords.</p>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Create New Admin Account</h2></div>
+  <form method="post" action="{{ url_for('admin.admins_create') }}" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">Full Name <span class="req">*</span></label><input name="full_name" class="form-control" required></div>
+      <div class="form-group"><label class="form-label">Username <span class="req">*</span></label><input name="username" class="form-control" required placeholder="3-40 chars"></div>
+      <div class="form-group"><label class="form-label">Email <span class="req">*</span></label><input name="email" type="email" class="form-control" required></div>
+      <div class="form-group">
+        <label class="form-label">Role <span class="req">*</span></label>
+        <select name="role" class="form-control" required>
+          <option value="editor">Editor</option>
+          <option value="admin">Admin</option>
+          <option value="super_admin">Super Admin</option>
+        </select>
+      </div>
+      <div class="form-group full">
+        <label class="form-label">Temporary Password <span class="req">*</span></label>
+        <input name="password" type="password" class="form-control" required minlength="8" placeholder="Min 8 chars, include letter & number">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ icon('user-plus') }} Create Admin</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Existing Admin Accounts ({{ admins | length }})</h2></div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Admin</th><th>Role</th><th>Status</th><th>Last Login</th><th>Manage</th></tr></thead>
+      <tbody>
+        {% for a in admins %}
+          <tr>
+            <td><strong>{{ a.full_name }}</strong><div style="font-size:0.74rem;color:var(--text-muted);">{{ a.username }} · {{ a.email }}</div></td>
+            <td><span class="badge badge-purple">{{ a.role | role_label }}</span></td>
+            <td><span class="badge {% if a.is_active %}badge-green{% else %}badge-red{% endif %}">{{ 'Active' if a.is_active else 'Inactive' }}</span></td>
+            <td>{{ a.last_login | fmt_date('%d %b %Y, %H:%M') if a.last_login else 'Never' }}</td>
+            <td>
+              <details>
+                <summary style="cursor:pointer;font-size:0.78rem;font-weight:700;color:var(--purple-600);">Edit / Reset Password</summary>
+                <div style="margin-top:8px;display:flex;flex-direction:column;gap:10px;min-width:230px;">
+                  <form method="post" action="{{ url_for('admin.admins_update', admin_id=a.id) }}" style="display:flex;flex-direction:column;gap:6px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input name="full_name" class="form-control" value="{{ a.full_name }}" required>
+                    <input name="email" type="email" class="form-control" value="{{ a.email }}" required>
+                    <select name="role" class="form-control">
+                      {% for r in ('super_admin', 'admin', 'editor') %}
+                        <option value="{{ r }}"{% if a.role == r %} selected{% endif %}>{{ r | role_label }}</option>
+                      {% endfor %}
+                    </select>
+                    <label style="font-size:0.78rem;display:flex;align-items:center;gap:6px;">
+                      <input type="checkbox" name="is_active" value="1"{% if a.is_active %} checked{% endif %}> Active
+                    </label>
+                    <button type="submit" class="btn btn-primary btn-xs">Update Account</button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin.admins_reset_password', admin_id=a.id) }}" style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border);padding-top:8px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input name="new_password" type="password" class="form-control" placeholder="New password (min 8)" required minlength="8">
+                    <button type="submit" class="btn btn-outline btn-xs">{{ icon('lock') }} Reset Password</button>
+                  </form>
+                </div>
+              </details>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

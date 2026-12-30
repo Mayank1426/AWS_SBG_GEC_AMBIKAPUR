@@ -1,0 +1,416 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import aws_cloud_art, aws_logo, icon %}
+{% from 'components/macros.html' import empty_state, image_slot %}
+
+{% block content %}
+{# ===================== HERO SECTION ===================== #}
+{% set slider_mode = site.get('hero_slider_mode', 'background') %}
+{% set slider_interval_ms = ((site.get('hero_slider_interval', '4') | int(4)) * 1000) %}
+{% set slider_controls = (site.get('hero_slider_show_controls', '1') == '1') and (hero_slides | length > 1) %}
+{% set b_width = site.get('hero_slider_border_width', '3') %}
+{% set b_style = site.get('hero_slider_border_style', 'solid') %}
+{% set b_color = site.get('hero_slider_border_color', '#ffffff') %}
+{% set b_radius = site.get('hero_slider_border_radius', '24') %}
+{% set frame_style = 'border: ' ~ b_width ~ 'px ' ~ b_style ~ ' ' ~ b_color ~ '; border-radius: ' ~ b_radius ~ 'px;' %}
+
+{% if slider_mode == 'background' and hero_slides %}
+  {# Zero-Overlap Design: Pure Full-Width Sliding Banner + Clean Text & CTA Strip Below #}
+  <section class="hero-clean-wrap">
+    <div class="container">
+      <div class="hero-pure-banner" style="{{ frame_style }}"
+           {% if hero_slides | length > 1 %}data-hero-slider data-interval="{{ slider_interval_ms }}"{% endif %}>
+        {% for slide in hero_slides %}
+          <div class="hero-slide{% if loop.first %} is-active{% endif %}">
+            <img src="{{ url_for('static', filename=slide.path) }}"
+                 alt="" aria-hidden="true" class="hero-slide-bg">
+            <img src="{{ url_for('static', filename=slide.path) }}"
+                 alt="{{ slide.alt }}" class="hero-slide-fg">
+          </div>
+        {% endfor %}
+        {% if slider_controls %}
+          <button type="button" class="hero-slider-arrow prev" data-slide-prev aria-label="Previous slide">&#10094;</button>
+          <button type="button" class="hero-slider-arrow next" data-slide-next aria-label="Next slide">&#10095;</button>
+          <div class="hero-slider-dots" aria-label="Slide navigation">
+            {% for slide in hero_slides %}
+              <button type="button" class="hero-dot{% if loop.first %} is-active{% endif %}"
+                      data-slide-dot="{{ loop.index0 }}" aria-label="Go to slide {{ loop.index }}"></button>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="hero-info-bar">
+        <div class="hero-info-left">
+          <div class="hero-info-logo">
+            {{ aws_logo('') }}
+          </div>
+          <div class="hero-info-text">
+            <h1>
+              {{ site.site_name }}
+              <span class="accent-purple-inline">– {{ site.college_name }}</span>
+            </h1>
+            <p>{{ site.hero_tagline }}</p>
+          </div>
+        </div>
+
+        <div class="hero-info-actions">
+          <a href="{{ site.hero_primary_cta_url or url_for('membership.join') }}" class="btn btn-primary btn-sm">
+            {{ icon('users') }}
+            <span>{{ site.hero_primary_cta_text or 'Join as Founding Member' }}</span>
+            {{ icon('arrow-right') }}
+          </a>
+          <a href="{{ site.hero_secondary_cta_url or url_for('events.list_events') }}" class="btn btn-outline btn-sm">
+            {{ icon('calendar') }}
+            <span>{{ site.hero_secondary_cta_text or 'Explore Events' }}</span>
+          </a>
+          <a href="{{ url_for('community.resources') }}" class="btn btn-outline btn-sm">
+            {{ icon('book') }}
+            <span>Learn AWS</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+{% else %}
+  {# Side-by-Side Split Layout: Text Left, Slider Right (also zero overlap) #}
+  <section class="hero-section">
+    <div class="hero-mosaic" aria-hidden="true">
+      <span class="sq sq-1"></span>
+      <span class="sq sq-2"></span>
+      <span class="sq sq-3"></span>
+      <span class="sq sq-4"></span>
+      <span class="sq sq-5"></span>
+      <span class="sq sq-6"></span>
+    </div>
+
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1>
+          {{ site.site_name }}
+          <span class="accent-purple">{{ site.college_name }}</span>
+        </h1>
+        <p class="hero-lead">{{ site.hero_tagline }}</p>
+
+        <div class="hero-actions">
+          <a href="{{ site.hero_primary_cta_url or url_for('membership.join') }}" class="btn btn-primary">
+            {{ icon('users') }}
+            <span>{{ site.hero_primary_cta_text or 'Join as Founding Member' }}</span>
+            {{ icon('arrow-right') }}
+          </a>
+          <a href="{{ site.hero_secondary_cta_url or url_for('events.list_events') }}" class="btn btn-outline">
+            {{ icon('calendar') }}
+            <span>{{ site.hero_secondary_cta_text or 'Explore Events' }}</span>
+          </a>
+          <a href="{{ url_for('community.resources') }}" class="btn btn-outline">
+            {{ icon('book') }}
+            <span>Learn AWS</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="hero-aws-badge">
+          {{ aws_logo('') }}
+          <span>{{ site.motto }}</span>
+        </div>
+
+        <div class="hero-campus-frame" style="{{ frame_style }}"
+             {% if hero_slides | length > 1 %}data-hero-slider data-interval="{{ slider_interval_ms }}"{% endif %}>
+          {% if hero_slides %}
+            {% for slide in hero_slides %}
+              <img src="{{ url_for('static', filename=slide.path) }}"
+                   alt="{{ slide.alt }}"
+                   class="hero-slide{% if loop.first %} is-active{% endif %}">
+            {% endfor %}
+            {% if slider_controls %}
+              <button type="button" class="hero-slider-arrow prev" data-slide-prev aria-label="Previous slide">&#10094;</button>
+              <button type="button" class="hero-slider-arrow next" data-slide-next aria-label="Next slide">&#10095;</button>
+              <div class="hero-slider-dots" aria-label="Slide navigation">
+                {% for slide in hero_slides %}
+                  <button type="button" class="hero-dot{% if loop.first %} is-active{% endif %}"
+                          data-slide-dot="{{ loop.index0 }}" aria-label="Go to slide {{ loop.index }}"></button>
+                {% endfor %}
+              </div>
+            {% endif %}
+          {% else %}
+            <div class="media-placeholder">
+              {{ icon('building') }}
+              <span>{{ site.college_full_name }}</span>
+              <small>Campus photo slot — upload via Media Manager</small>
+            </div>
+          {% endif %}
+          <div class="hero-tile-cluster" aria-hidden="true">
+            <span class="tc-purple"></span>
+            <span class="tc-pink"></span>
+            <span class="tc-green"></span>
+            <span class="tc-blue"></span>
+            <span class="tc-amber"></span>
+            <span class="tc-indigo"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+{% endif %}
+
+<div class="container home-sections">
+  {# ===================== STATISTICS STRIP ===================== #}
+  {% if site.get('show_stats_section', '1') == '1' %}
+  <section class="stats-strip" aria-label="Community statistics">
+    <div class="stat-card">
+      <div class="stat-icon icon-purple">{{ icon('users') }}</div>
+      <div>
+        <div class="stat-value">{{ stats.founding_members }}</div>
+        <div class="stat-label">Founding Members</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-blue">{{ icon('calendar') }}</div>
+      <div>
+        <div class="stat-value">{{ stats.events_conducted }}</div>
+        <div class="stat-label">Events Conducted</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon icon-green">{{ icon('award') }}</div>
+      <div>
+        <div class="stat-value">{{ stats.certificates_issued }}</div>
+        <div class="stat-label">Certificates Issued</div>
+      </div>
+    </div>
+
+    <div class="stat-card stat-card-featured">
+      <div class="stat-icon">{{ icon('trophy') }}</div>
+      <div class="stat-featured-meta">
+        <div class="stat-featured-eyebrow">Most Active Student</div>
+        {% if stats.top_student %}
+          <div class="stat-featured-name">{{ stats.top_student.full_name }}</div>
+          <div class="stat-featured-sub">{{ stats.top_student.points }} Points</div>
+        {% else %}
+          <div class="stat-featured-name">Awaiting Rankings</div>
+          <div class="stat-featured-sub">Updated from community activity</div>
+        {% endif %}
+      </div>
+      <div class="rank-crest" aria-label="Rank 1">{% if stats.top_student %}1{% else %}—{% endif %}</div>
+    </div>
+  </section>
+  {% endif %}
+
+  {# ===================== BENTO ROW 1 ===================== #}
+  {% set show_row1 = (site.get('show_events_section', '1') == '1') or (site.get('show_quick_access_section', '1') == '1') or (site.get('show_announcements_section', '1') == '1') %}
+  {% if show_row1 %}
+  <section class="bento-row">
+    {# Upcoming Events #}
+    {% if site.get('show_events_section', '1') == '1' %}
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-purple">{{ icon('calendar') }}</span>
+          <h2>Upcoming Events</h2>
+        </div>
+        <a href="{{ url_for('events.list_events') }}" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+      </div>
+
+      {% if upcoming_events %}
+        {% for event in upcoming_events %}
+          <article class="event-mini">
+            <div class="event-mini-thumb">
+              {{ image_slot(event.image_path, event.title, 'Event Photo', 'calendar', 'ratio-1x1') }}
+            </div>
+            <div class="event-mini-info">
+              <h3><a href="{{ url_for('events.event_detail', slug=event.slug) }}">{{ event.title }}</a></h3>
+              <div class="meta-line">{{ icon('calendar') }}<span>{{ event.event_date | fmt_date }}</span></div>
+              <div class="meta-line">{{ icon('map-pin') }}<span>{{ event.venue }}</span></div>
+              <p class="event-mini-desc">{{ event.short_description }}</p>
+              <a href="{{ url_for('events.event_detail', slug=event.slug) }}" class="btn btn-primary btn-sm">
+                Register Now {{ icon('arrow-right') }}
+              </a>
+            </div>
+          </article>
+        {% endfor %}
+      {% else %}
+        {{ empty_state(
+          'No Upcoming Events Yet',
+          'New AWS workshops, cloud jams, and speaker sessions will appear here once published.',
+          'calendar',
+          'Browse Events',
+          url_for('events.list_events'),
+          compact=true
+        ) }}
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {# Quick Access #}
+    {% if site.get('show_quick_access_section', '1') == '1' %}
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-amber">{{ icon('bolt') }}</span>
+          <h2>Quick Access</h2>
+        </div>
+      </div>
+
+      <div class="quick-grid">
+        <a href="{{ url_for('certificates.portal') }}" class="quick-tile qt-lavender">
+          {{ icon('award') }}
+          <span>Certificates</span>
+        </a>
+        <a href="{{ url_for('events.list_events', status='upcoming') }}" class="quick-tile qt-mint">
+          {{ icon('calendar') }}
+          <span>Event Registration</span>
+        </a>
+        <a href="{{ url_for('community.announcements') }}" class="quick-tile qt-rose">
+          {{ icon('megaphone') }}
+          <span>Announcements</span>
+        </a>
+        <a href="{{ url_for('community.media_gallery') }}" class="quick-tile qt-sky">
+          {{ icon('image') }}
+          <span>Media Gallery</span>
+        </a>
+        <a href="{{ url_for('community.resources') }}" class="quick-tile qt-peach">
+          {{ icon('book') }}
+          <span>Learning Resources</span>
+        </a>
+        <a href="{{ url_for('membership.join') }}" class="quick-tile qt-indigo">
+          {{ icon('users') }}
+          <span>Join Our Community</span>
+        </a>
+      </div>
+    </div>
+    {% endif %}
+
+    {# Latest Announcements #}
+    {% if site.get('show_announcements_section', '1') == '1' %}
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-purple">{{ icon('megaphone') }}</span>
+          <h2>Latest Announcements</h2>
+        </div>
+        <a href="{{ url_for('community.announcements') }}" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+      </div>
+
+      {% if announcements %}
+        {% set dot_classes = ['ad-purple', 'ad-green', 'ad-blue', 'ad-amber'] %}
+        <div class="announce-list">
+          {% for item in announcements %}
+            <div class="announce-row">
+              <div class="announce-row-main">
+                <span class="announce-dot {{ dot_classes[loop.index0 % 4] }}" aria-hidden="true"></span>
+                <a href="{{ url_for('community.announcements') }}" class="announce-title">{{ item.title }}</a>
+              </div>
+              <span class="announce-date">{{ item.published_date | fmt_date }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        {{ empty_state(
+          'No Announcements Yet',
+          'Official updates, event calls, and notices from AWS SBG will be posted here.',
+          'megaphone',
+          None,
+          None,
+          compact=true
+        ) }}
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {# ===================== BENTO ROW 2 ===================== #}
+  {% set show_row2 = (site.get('show_leaderboard_section', '1') == '1') or (site.get('show_gallery_section', '1') == '1') or (site.get('show_join_cta_section', '1') == '1') %}
+  {% if show_row2 %}
+  <section class="bento-row">
+    {# Community Leaderboard #}
+    {% if site.get('show_leaderboard_section', '1') == '1' %}
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-amber">{{ icon('trophy') }}</span>
+          <h2>Community Leaderboard</h2>
+        </div>
+        <a href="{{ url_for('community.leaderboard') }}" class="link-arrow">View Full {{ icon('arrow-right') }}</a>
+      </div>
+
+      {% if leaderboard %}
+        {% set max_pts = leaderboard[0].points if leaderboard[0].points > 0 else 1 %}
+        <div class="lb-list">
+          {% for row in leaderboard %}
+            {% set pct = ((row.points / max_pts) * 100) | round | int %}
+            <div class="lb-row">
+              <span class="lb-rank lb-rank-{{ loop.index }}">{{ loop.index }}</span>
+              <span class="lb-name">
+                {{ row.full_name }}
+                <span class="lb-sub">({{ row.branch | branch_short }}, {{ row.year_of_study }})</span>
+              </span>
+              <div class="lb-bar" aria-hidden="true">
+                <span class="bar-{{ ((loop.index0 % 5) + 1) }}" style="width: {{ pct }}%;"></span>
+              </div>
+              <span class="lb-points">{{ row.points }} Pts</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        {{ empty_state(
+          'Leaderboard Is Empty',
+          'Student points and rankings will appear automatically as members participate in events and challenges.',
+          'trophy',
+          None,
+          None,
+          compact=true
+        ) }}
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {# Media Gallery #}
+    {% if site.get('show_gallery_section', '1') == '1' %}
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-purple">{{ icon('image') }}</span>
+          <h2>Media Gallery</h2>
+        </div>
+        <a href="{{ url_for('community.media_gallery') }}" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+      </div>
+
+      {% if media_items %}
+        <div class="media-preview-grid">
+          {% for photo in media_items %}
+            <a href="{{ url_for('community.media_gallery') }}" title="{{ photo.title }}">
+              {{ image_slot(photo.image_path, photo.title, photo.title, 'image', 'ratio-4x3') }}
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="media-preview-grid">
+          {% for idx in range(3) %}
+            {{ image_slot('', 'Community photo placeholder', 'Photo Slot ' ~ (idx + 1), 'image', 'ratio-4x3', 'Pending upload') }}
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {# Join AWS Community CTA #}
+    {% if site.get('show_join_cta_section', '1') == '1' %}
+    <div class="card cta-dark-card">
+      <div class="cta-dark-content">
+        <h2>Be a part of <span class="amber">AWS Community!</span></h2>
+        <p>Learn. Build. Grow. Apply to become a Founding Member at {{ site.college_name }}.</p>
+        <div class="cta-dark-actions">
+          <a href="{{ url_for('membership.join') }}" class="btn btn-amber btn-sm">
+            Apply Now {{ icon('arrow-right') }}
+          </a>
+        </div>
+      </div>
+      {{ aws_cloud_art() }}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>{% endblock %}

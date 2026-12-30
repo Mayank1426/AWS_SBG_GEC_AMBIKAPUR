@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Environment & secrets
+.env
+.env.*
+app_data/.secret_key
+
+# Runtime database, backups & temporary exports (never leak student PII to GitHub)
+app_data/*.db
+app_data/*.db-wal
+app_data/*.db-shm
+app_data/backups/
+app_data/tmp_zips/
+
+# Generated PDF certificates (200+ MB local artifacts; keep folder via .gitkeep)
+static/generated_certificates/*.pdf
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

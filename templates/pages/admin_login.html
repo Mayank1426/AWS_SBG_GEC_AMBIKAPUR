@@ -1,0 +1,79 @@
+{% from 'components/icons.html' import aws_logo, icon %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Login – {{ site.site_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+</head>
+<body class="admin-auth-page">
+  <div class="card admin-auth-card">
+    <div class="admin-auth-head">
+      {{ aws_logo('brand-logo-svg') }}
+      <div><span class="badge badge-purple">{{ icon('lock') }} Admin Panel</span></div>
+      <h1>Sign in to Admin Panel</h1>
+      <p>{{ site.site_name }} · {{ site.college_name }}</p>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="card-flash-wrap" style="margin-bottom:16px;" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category if category in ('success', 'error', 'info') else 'info' }}">
+              <span>{{ message }}</span>
+              <button type="button" class="alert-close" data-alert-close aria-label="Dismiss">&times;</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <form method="post" action="{{ url_for('admin.login') }}" data-validate novalidate autocomplete="on">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+      {% endif %}
+
+      <div class="form-group" style="margin-bottom:15px;">
+        <label class="form-label" for="admin_identifier">Username or Email <span class="req">*</span></label>
+        <input id="admin_identifier" name="identifier" type="text" class="form-control" required
+               value="{{ identifier or '' }}" placeholder="Enter username or email"
+               autocomplete="username" autofocus>
+        <span class="form-error"></span>
+      </div>
+
+      <div class="form-group" style="margin-bottom:20px;">
+        <label class="form-label" for="admin_password">Password <span class="req">*</span></label>
+        <div class="password-field">
+          <input id="admin_password" name="password" type="password" class="form-control" required
+                 placeholder="Enter your password" autocomplete="current-password">
+          <button type="button" class="password-toggle-btn" data-password-toggle data-target="admin_password"
+                  aria-label="Show password" aria-pressed="false">
+            <span data-icon-show>{{ icon('eye') }}</span>
+            <span data-icon-hide style="display:none;">{{ icon('eye-off') }}</span>
+          </button>
+        </div>
+        <span class="form-error"></span>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">
+        {{ icon('lock') }}
+        <span>Sign In</span>
+        {{ icon('arrow-right') }}
+      </button>
+    </form>
+
+    <div class="auth-footer-note">
+      <span>Authorized administrators only.</span>
+      <a href="{{ url_for('main.home') }}" class="link-arrow">Public Website {{ icon('arrow-right') }}</a>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+</body>
+</html>

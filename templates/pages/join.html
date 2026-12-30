@@ -1,0 +1,177 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import page_hero %}
+
+{% block title %}Join as Founding Member – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Founding Cohort',
+  'Join as a Founding Member',
+  'Be part of the founding community shaping cloud learning, technical events, and innovation at ' ~ site.college_full_name ~ '.',
+  'Join as Founding Member'
+) }}
+
+<div class="container">
+  <div class="split-layout">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-purple">{{ icon('users') }}</span>
+          <h2>Founding Member Application</h2>
+        </div>
+        {% if applications_open %}
+          <span class="badge badge-green">Applications Open</span>
+        {% else %}
+          <span class="badge badge-red">Closed</span>
+        {% endif %}
+      </div>
+
+      {% if submitted %}
+        <div class="info-box" style="margin-bottom:18px;">
+          <strong>Application Submitted Successfully{% if submitted_ref %} ({{ submitted_ref }}){% endif %}!</strong>
+          <p style="margin-top:4px;">
+            Your application has been saved securely in our database with status <strong>Pending</strong>.
+            No applications are auto-approved and no certificates are issued automatically. Once reviewed
+            by an authorized administrator, approved students receive a unique Founding Member ID.
+          </p>
+        </div>
+      {% endif %}
+
+      {% if applications_open %}
+        <form method="post" action="{{ url_for('membership.join') }}" data-validate novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label" for="fm_name">Full Name <span class="req">*</span></label>
+              <input id="fm_name" name="full_name" type="text" class="form-control" required minlength="2"
+                     value="{{ form_data.get('full_name', '') }}" placeholder="Full name as on official records">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fm_email">College Email Address <span class="req">*</span></label>
+              <input id="fm_email" name="email" type="email" class="form-control" required
+                     value="{{ form_data.get('email', '') }}" placeholder="you@college.edu">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fm_personal_email">Personal Email Address <span class="req">*</span></label>
+              <input id="fm_personal_email" name="personal_email" type="email" class="form-control" required
+                     value="{{ form_data.get('personal_email', '') }}" placeholder="you@gmail.com">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fm_branch">Branch <span class="req">*</span></label>
+              <select id="fm_branch" name="branch" class="form-control" required>
+                <option value="">Select branch</option>
+                {% for b in branches %}
+                  <option value="{{ b }}"{% if form_data.get('branch') == b %} selected{% endif %}>{{ b }}</option>
+                {% endfor %}
+              </select>
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fm_year">Current Academic Year <span class="req">*</span></label>
+              <select id="fm_year" name="year_of_study" class="form-control" required>
+                <option value="">Select academic year</option>
+                {% for y in years %}
+                  <option value="{{ y }}"{% if form_data.get('year_of_study') == y %} selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+              </select>
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fm_roll">Student ID / Enrollment Number <span class="req">*</span></label>
+              <input id="fm_roll" name="student_id" type="text" class="form-control" required minlength="4"
+                     value="{{ form_data.get('student_id', '') }}" placeholder="e.g. 313302224016">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="fm_phone">Contact Number <span class="req">*</span></label>
+              <input id="fm_phone" name="phone" type="tel" class="form-control" required minlength="10"
+                     value="{{ form_data.get('phone', '') }}" placeholder="+91 98765 43210">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="fm_exp">AWS / Cloud Experience (Optional)</label>
+              <select id="fm_exp" name="aws_experience" class="form-control">
+                {% for val, label in experience_choices %}
+                  <option value="{{ val }}"{% if form_data.get('aws_experience', 'beginner') == val %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="fm_motivation">Short Note / Motivation (Optional)</label>
+              <textarea id="fm_motivation" name="motivation" class="form-control" rows="3"
+                        placeholder="Briefly share why you'd like to contribute to AWS SBG...">{{ form_data.get('motivation', '') }}</textarea>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:18px;">
+            Submit Application {{ icon('arrow-right') }}
+          </button>
+          <p class="form-hint" style="margin-top:10px;text-align:center;">
+            Your details are kept private and never published publicly. All applications remain Pending until reviewed by an administrator.
+          </p>
+        </form>
+      {% else %}
+        <div class="info-box info-box-amber">
+          <strong>Applications are currently closed.</strong>
+          <p style="margin-top:4px;">Check the Announcements page for updates on the next recruitment window.</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title-group">
+            <span class="card-icon icon-amber">{{ icon('bolt') }}</span>
+            <h2>Approval Workflow</h2>
+          </div>
+        </div>
+        <div class="steps-list">
+          <div class="step-item">
+            <span class="step-num">1</span>
+            <div><strong>Submit Application</strong><span>Provide your official name, emails, branch, academic year, enrollment number, and contact.</span></div>
+          </div>
+          <div class="step-item">
+            <span class="step-num">2</span>
+            <div><strong>Assigned Pending Status</strong><span>A unique Application ID is generated and stored securely in SQLite.</span></div>
+          </div>
+          <div class="step-item">
+            <span class="step-num">3</span>
+            <div><strong>Admin Review</strong><span>Authorized Admin or Super Admin reviews and approves or rejects your submission.</span></div>
+          </div>
+          <div class="step-item">
+            <span class="step-num">4</span>
+            <div><strong>Unique Founding Member ID</strong><span>Approved students are added to the Founding Members directory with an immutable Member ID.</span></div>
+          </div>
+          <div class="step-item">
+            <span class="step-num">5</span>
+            <div><strong>Certificate Ready (Phase 5)</strong><span>Approved Founding Members become eligible for automated certificate generation in the next phase.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card cta-dark-card">
+        <div class="cta-dark-content" style="max-width:100%;">
+          <h3 style="color:#fff;font-size:1.1rem;margin-bottom:6px;">Need help with your application?</h3>
+          <p style="font-size:0.84rem;margin-top:0;">Reach out through our contact form and our coordinators will assist you.</p>
+          <div class="cta-dark-actions">
+            <a href="{{ url_for('main.contact') }}" class="btn btn-amber btn-sm">Contact Team {{ icon('arrow-right') }}</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

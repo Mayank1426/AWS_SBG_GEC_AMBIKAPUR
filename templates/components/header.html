@@ -1,0 +1,65 @@
+{% from 'components/icons.html' import aws_logo, icon %}
+{% set ep = request.endpoint or '' %}
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a href="{{ url_for('main.home') }}" class="brand-link" aria-label="{{ site.site_name }} - {{ site.college_name }}">
+      {% if site.site_logo_path and (site.site_logo_path | asset_exists) %}
+        <img src="{{ url_for('static', filename=(site.site_logo_path | asset_path)) }}" alt="{{ site.site_name }}" class="brand-logo-svg" style="max-height:40px;width:auto;object-fit:contain;">
+      {% else %}
+        {{ aws_logo('brand-logo-svg') }}
+      {% endif %}
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-text">
+        <span class="brand-title">{{ site.site_name }}</span>
+        <span class="brand-subtitle">{{ site.college_name }}</span>
+      </span>
+    </a>
+
+    <nav class="primary-nav" id="primaryNav" data-nav-menu aria-label="Primary navigation">
+      <a href="{{ url_for('main.home') }}" class="nav-link{% if ep == 'main.home' %} is-active{% endif %}">Home</a>
+
+      <div class="nav-dropdown{% if ep.startswith('events.') %} is-active{% endif %}" data-dropdown>
+        <button type="button" class="nav-dropdown-btn" data-dropdown-toggle aria-expanded="false">
+          Events {{ icon('chevron-down') }}
+        </button>
+        <div class="nav-dropdown-menu" role="menu">
+          <a href="{{ url_for('events.list_events') }}" role="menuitem">All Events</a>
+          <a href="{{ url_for('events.list_events', status='upcoming') }}" role="menuitem">Upcoming Events</a>
+          <a href="{{ url_for('events.list_events', status='completed') }}" role="menuitem">Past Events</a>
+        </div>
+      </div>
+
+      <a href="{{ url_for('certificates.portal') }}" class="nav-link{% if ep.startswith('certificates.') %} is-active{% endif %}">Certificates</a>
+      <a href="{{ url_for('community.announcements') }}" class="nav-link{% if ep == 'community.announcements' %} is-active{% endif %}">Announcements</a>
+
+      <div class="nav-dropdown{% if ep in ('community.media_gallery', 'main.about') %} is-active{% endif %}" data-dropdown>
+        <button type="button" class="nav-dropdown-btn" data-dropdown-toggle aria-expanded="false">
+          Media {{ icon('chevron-down') }}
+        </button>
+        <div class="nav-dropdown-menu" role="menu">
+          <a href="{{ url_for('community.media_gallery') }}" role="menuitem">Media Gallery</a>
+          <a href="{{ url_for('main.about') }}" role="menuitem">About SBG</a>
+        </div>
+      </div>
+
+      <a href="{{ url_for('community.resources') }}" class="nav-link{% if ep == 'community.resources' %} is-active{% endif %}">Resources</a>
+      <a href="{{ url_for('community.team') }}" class="nav-link{% if ep == 'community.team' %} is-active{% endif %}">Our Team</a>
+      <a href="{{ url_for('community.leaderboard') }}" class="nav-link{% if ep == 'community.leaderboard' %} is-active{% endif %}">Leaderboard</a>
+      <a href="{{ url_for('main.contact') }}" class="nav-link{% if ep == 'main.contact' %} is-active{% endif %}">Contact</a>
+
+      <a href="{{ url_for('membership.join') }}" class="btn btn-primary btn-sm mobile-only-cta">
+        Join as Founding Member
+      </a>
+    </nav>
+
+    <div class="header-actions">
+      <a href="{{ url_for('membership.join') }}" class="btn btn-primary btn-sm nav-cta-btn">
+        Join as Founding Member
+      </a>
+      <button type="button" class="mobile-menu-toggle" data-nav-toggle aria-controls="primaryNav" aria-expanded="false" aria-label="Toggle navigation menu">
+        {{ icon('menu') }}
+      </button>
+    </div>
+  </div>
+</header>

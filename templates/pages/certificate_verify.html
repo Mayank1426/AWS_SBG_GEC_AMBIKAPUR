@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, page_hero, status_badge %}
+
+{% block title %}Verify Certificate – {{ site.site_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Authenticity Check',
+  'Certificate Verification',
+  'Confirm whether a certificate was officially issued by AWS Student Builder Group – ' ~ site.college_name ~ '.',
+  'Verify Certificate'
+) }}
+
+<div class="container" style="max-width:860px;display:flex;flex-direction:column;gap:20px;">
+  <div class="card">
+    <form class="cert-search-form" style="margin-top:0;" method="get" action="{{ url_for('certificates.verify') }}">
+      <input type="text" name="id" class="form-control" value="{{ searched_id }}" placeholder="Enter Certificate ID (e.g. SBG-FM-2026-0001)" required aria-label="Certificate ID">
+      <button type="submit" class="btn btn-primary">{{ icon('search') }}<span>Check ID</span></button>
+    </form>
+  </div>
+
+  {% if searched_id %}
+    {% if certificate %}
+      <div class="card cert-preview-box {% if certificate.status == 'issued' %}cert-status-valid{% elif certificate.status == 'revoked' %}cert-status-revoked{% endif %}">
+        <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px;">
+          {% if certificate.status == 'issued' %}
+            <span style="color:#059669;display:inline-flex;">{{ icon('check-circle') }}</span>
+          {% elif certificate.status == 'revoked' %}
+            <span style="color:#dc2626;display:inline-flex;">{{ icon('x-circle') }}</span>
+          {% else %}
+            <span style="color:#d97706;display:inline-flex;">{{ icon('clock') }}</span>
+          {% endif %}
+          {{ status_badge(certificate.status) }}
+        </div>
+
+        <h2 style="font-size:1.5rem;">{{ certificate.recipient_name }}</h2>
+        <p style="color:var(--text-secondary);margin-top:6px;">
+          {{ certificate.title or certificate.event_title or (certificate.certificate_type | replace('_', ' ') | title ~ ' Certificate') }}
+        </p>
+
+        <dl class="detail-list" style="text-align:left;margin-top:20px;">
+          <div class="detail-item">
+            <dt>Certificate ID</dt>
+            <dd>{{ certificate.certificate_id }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Category</dt>
+            <dd>{{ certificate.certificate_type | replace('_', ' ') | title }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Issue Date</dt>
+            <dd>{{ certificate.issue_date | fmt_date }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Template Key</dt>
+            <dd>{{ certificate.template_key }}</dd>
+          </div>
+        </dl>
+
+        <div style="margin-top:22px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;">
+          {% if certificate.status == 'issued' and download_ready %}
+            <a href="{{ url_for('certificates.view_inline', certificate_id=certificate.certificate_id) }}" class="btn btn-outline" target="_blank" rel="noopener">
+              {{ icon('eye') }}
+              <span>View Certificate</span>
+            </a>
+            <a href="{{ url_for('certificates.download', certificate_id=certificate.certificate_id) }}" class="btn btn-primary">
+              {{ icon('download') }}
+              <span>Download PDF</span>
+            </a>
+          {% endif %}
+          <a href="{{ url_for('certificates.portal') }}" class="btn btn-outline">Back to Portal</a>
+        </div>
+      </div>
+    {% else %}
+      {{ empty_state(
+        'Certificate Not Found',
+        'No record matched Certificate ID "' ~ searched_id ~ '". Double-check the ID formatting or contact the SBG team if you believe this is an error.',
+        'x-circle',
+        'Contact Support',
+        url_for('main.contact')
+      ) }}
+    {% endif %}
+  {% else %}
+    {{ empty_state(
+      'Enter a Certificate ID Above',
+      'We verify every record directly against the AWS SBG database to ensure authenticity.',
+      'shield-check'
+    ) }}
+  {% endif %}
+</div>
+{% endblock %}

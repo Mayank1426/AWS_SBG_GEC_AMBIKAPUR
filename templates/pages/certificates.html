@@ -1,0 +1,260 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, page_hero, status_badge %}
+
+{% block title %}Certificates – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Instant Access & Verification',
+  'Certificate Portal',
+  'Find, verify, and download your official AWS Student Builder Group PDF certificate directly — no password required.',
+  'Certificates'
+) }}
+
+<div class="container" style="display:flex;flex-direction:column;gap:22px;">
+  <section class="grid-4">
+    <div class="stat-card">
+      <div class="stat-icon icon-purple">{{ icon('award') }}</div>
+      <div>
+        <div class="stat-value">{{ stats.issued }}</div>
+        <div class="stat-label">Issued Certificates</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon icon-amber">{{ icon('shield-check') }}</div>
+      <div>
+        <div class="stat-value">{{ stats.founding }}</div>
+        <div class="stat-label">Founding Certificates</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon icon-blue">{{ icon('calendar') }}</div>
+      <div>
+        <div class="stat-value">{{ stats.events }}</div>
+        <div class="stat-label">Event Certificates</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon icon-green">{{ icon('download') }}</div>
+      <div>
+        <div class="stat-value">{{ stats.downloads }}</div>
+        <div class="stat-label">Total Downloads</div>
+      </div>
+    </div>
+  </section>
+
+  {# Instant Direct Download Search (Member ID, Name, Email, or Certificate ID) #}
+  <section class="card cert-search-card">
+    <div class="card-title-group">
+      <span class="card-icon icon-purple">{{ icon('download') }}</span>
+      <h2>Find &amp; Download Your Certificate</h2>
+    </div>
+    <p style="color:var(--text-secondary);font-size:0.9rem;margin-top:6px;">
+      Select a <strong>Certificate Category</strong> and <strong>Event Topic</strong> (optional), then enter your
+      <strong>Name</strong>, <strong>Email</strong>, <strong>Member ID</strong>, or <strong>Certificate ID</strong> — no password needed.
+    </p>
+    <form method="get" action="{{ url_for('certificates.portal') }}" style="margin-top:16px;">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="cert_cat">Certificate Category</label>
+          <select id="cert_cat" name="category" class="form-control">
+            <option value="">All Categories</option>
+            {% for key, label in categories %}
+              <option value="{{ key }}"{% if selected_category == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group" id="certEventGroup">
+          <label class="form-label" for="cert_event">Event Topic</label>
+          <select id="cert_event" name="event_id" class="form-control">
+            <option value="">All Events</option>
+            {% for ev in events %}
+              <option value="{{ ev.id }}"{% if selected_event_id == ev.id %} selected{% endif %}>
+                {{ ev.title }} ({{ ev.event_date | fmt_date }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group full">
+          <label class="form-label" for="cert_q">Name, Email, Member ID, or Certificate ID <span class="req">*</span></label>
+          <div class="cert-search-form" style="margin-top:0;">
+            <input id="cert_q" type="text" name="q" class="form-control" value="{{ search_q }}"
+                   placeholder="Enter your Name, Email, Member ID (SBG-FM-...), or Certificate ID..." required>
+            <button type="submit" class="btn btn-primary">
+              {{ icon('search') }}
+              <span>Find Certificate</span>
+            </button>
+            {% if search_q or selected_category or selected_event_id %}
+              <a href="{{ url_for('certificates.portal') }}" class="btn btn-outline">Clear</a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </form>
+
+    {% if search_q %}
+      <div style="margin-top:20px;">
+        {% if search_results %}
+          <p style="font-size:0.84rem;font-weight:700;color:var(--navy-900);margin-bottom:10px;">
+            Found {{ search_results | length }} issued certificate(s) matching "{{ search_q }}":
+          </p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Certificate ID</th>
+                  <th>Recipient</th>
+                  <th>Member ID</th>
+                  <th>Category</th>
+                  <th>Issue Date</th>
+                  <th>Download</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for cert in search_results %}
+                  <tr>
+                    <td><strong>{{ cert.certificate_id }}</strong></td>
+                    <td>{{ cert.recipient_name }}</td>
+                    <td>{% if cert.display_member_code %}<span class="badge badge-purple">{{ cert.display_member_code }}</span>{% else %}—{% endif %}</td>
+                    <td>{{ cert.title or cert.event_title or (cert.certificate_type | replace('_', ' ') | title) }}</td>
+                    <td>{{ cert.issue_date | fmt_date }}</td>
+                    <td>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        {% if cert.download_ready %}
+                          <a href="{{ url_for('certificates.view_inline', certificate_id=cert.certificate_id) }}" class="btn btn-outline btn-sm" target="_blank" rel="noopener">
+                            {{ icon('eye') }} View
+                          </a>
+                          <a href="{{ url_for('certificates.download', certificate_id=cert.certificate_id) }}" class="btn btn-primary btn-sm">
+                            {{ icon('download') }} Download PDF
+                          </a>
+                        {% endif %}
+                        <a href="{{ url_for('certificates.verify', certificate_id=cert.certificate_id) }}" class="btn btn-outline btn-sm">
+                          Verify
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          {{ empty_state(
+            'No Matching Certificate Found',
+            'We could not find an issued certificate matching "' ~ search_q ~ '". Check spelling, try your Member ID (SBG-FM-...), or contact the SBG team if your certificate has not been generated yet.',
+            'search',
+            'Contact Support',
+            url_for('main.contact'),
+            compact=true
+          ) }}
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="split-layout">
+    <div class="card">
+      <div class="card-head">
+        <h2>Recently Issued Certificates</h2>
+      </div>
+      {% if recent_certificates %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Certificate ID</th>
+                <th>Recipient</th>
+                <th>Type / Event</th>
+                <th>Issued On</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for cert in recent_certificates %}
+                <tr>
+                  <td><strong>{{ cert.certificate_id }}</strong></td>
+                  <td>
+                    {{ cert.recipient_name }}
+                    {% if cert.display_member_code %}
+                      <div style="font-size:0.74rem;color:var(--text-muted);">{{ cert.display_member_code }}</div>
+                    {% endif %}
+                  </td>
+                  <td>{{ cert.title or cert.event_title or (cert.certificate_type | replace('_', ' ') | title) }}</td>
+                  <td>{{ cert.issue_date | fmt_date }}</td>
+                  <td>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      {% if cert.download_ready %}
+                        <a href="{{ url_for('certificates.view_inline', certificate_id=cert.certificate_id) }}" class="btn btn-outline btn-sm" target="_blank" rel="noopener">
+                          {{ icon('eye') }} View
+                        </a>
+                        <a href="{{ url_for('certificates.download', certificate_id=cert.certificate_id) }}" class="btn btn-primary btn-sm">
+                          {{ icon('download') }} PDF
+                        </a>
+                      {% endif %}
+                      <a href="{{ url_for('certificates.verify', certificate_id=cert.certificate_id) }}" class="btn btn-outline btn-sm">
+                        Details
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        {{ empty_state(
+          'No Certificates Issued Yet',
+          'Approved Founding Member and event participation certificates will be downloadable here as soon as they are issued.',
+          'award',
+          'Apply as Founding Member',
+          url_for('membership.join')
+        ) }}
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-amber">{{ icon('shield-check') }}</span>
+          <h2>How to Download</h2>
+        </div>
+      </div>
+      <div class="steps-list">
+        <div class="step-item">
+          <span class="step-num">1</span>
+          <div><strong>Search Your Details</strong><span>Type your Member ID, Name, registered Email, or Certificate ID above.</span></div>
+        </div>
+        <div class="step-item">
+          <span class="step-num">2</span>
+          <div><strong>Verify Authenticity</strong><span>Every certificate is checked directly against the official AWS SBG database.</span></div>
+        </div>
+        <div class="step-item">
+          <span class="step-num">3</span>
+          <div><strong>Instant PDF Download</strong><span>Click <strong>Download PDF</strong> to save your official certificate immediately — no password required.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const catSel = document.getElementById("cert_cat");
+  const evGroup = document.getElementById("certEventGroup");
+  const evSel = document.getElementById("cert_event");
+  if (!catSel || !evGroup || !evSel) return;
+  const sync = () => {
+    const isFounding = catSel.value === "founding_member";
+    evGroup.style.display = isFounding ? "none" : "";
+    if (isFounding) evSel.value = "";
+  };
+  catSel.addEventListener("change", sync);
+  sync();
+})();
+</script>
+{% endblock %}

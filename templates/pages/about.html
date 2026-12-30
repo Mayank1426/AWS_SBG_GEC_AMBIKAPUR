@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import page_hero %}
+
+{% block title %}About SBG – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'About Our Community',
+  'AWS Student Builder Group – ' ~ site.college_name,
+  site.about_summary,
+  'About SBG'
+) }}
+
+<div class="container">
+  <section class="split-layout" style="margin-bottom:24px;">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-purple">{{ icon('cloud') }}</span>
+          <h2>Our Mission</h2>
+        </div>
+      </div>
+      <p style="color:var(--text-secondary);margin-bottom:14px;">
+        {{ site.about_mission }}
+      </p>
+      <p style="color:var(--text-secondary);">
+        <strong>Our Vision:</strong> {{ site.about_vision }}
+        <strong style="color:var(--purple-600);">{{ site.motto }}</strong>
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-blue">{{ icon('building') }}</span>
+          <h2>Campus Snapshot</h2>
+        </div>
+      </div>
+      <dl class="detail-list" style="margin-top:0;">
+        <div class="detail-item">
+          <dt>Institution</dt>
+          <dd>{{ site.college_name }}</dd>
+        </div>
+        <div class="detail-item">
+          <dt>Founding Members</dt>
+          <dd>{{ stats.founding_members }}</dd>
+        </div>
+        <div class="detail-item">
+          <dt>Events Conducted</dt>
+          <dd>{{ stats.events_conducted }}</dd>
+        </div>
+        <div class="detail-item">
+          <dt>Certificates Issued</dt>
+          <dd>{{ stats.certificates_issued }}</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="grid-3">
+    <div class="card pillar-card">
+      <span class="card-icon icon-purple">{{ icon('book') }}</span>
+      <h3>Build Strong Foundations</h3>
+      <p>Structured sessions covering core AWS compute, storage, networking, IAM security, and cloud best practices.</p>
+    </div>
+    <div class="card pillar-card">
+      <span class="card-icon icon-amber">{{ icon('bolt') }}</span>
+      <h3>Learn by Doing</h3>
+      <p>Hands-on labs, mini-hackathons, and collaborative project sprints so theory translates into deployable skills.</p>
+    </div>
+    <div class="card pillar-card">
+      <span class="card-icon icon-green">{{ icon('users') }}</span>
+      <h3>Connect &amp; Lead</h3>
+      <p>Mentorship across branches and years, team leadership opportunities, and recognized participation certificates.</p>
+    </div>
+  </section>
+
+  <div class="card" style="margin-top:24px;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;">
+    <div>
+      <h2 style="font-size:1.2rem;margin-bottom:4px;">Ready to shape our founding cohort?</h2>
+      <p style="color:var(--text-secondary);font-size:0.9rem;">Submit your Founding Member application and become part of the builder core.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a href="{{ url_for('membership.join') }}" class="btn btn-primary">Join as Founding Member {{ icon('arrow-right') }}</a>
+      <a href="{{ url_for('community.team') }}" class="btn btn-outline">Meet Our Team</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

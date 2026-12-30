@@ -1,0 +1,53 @@
+{# Reusable Admin Panel UI Macros #}
+{% from 'components/icons.html' import icon %}
+
+{% macro admin_flash() -%}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="card-flash-wrap" role="status" aria-live="polite">
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category if category in ('success', 'error', 'info') else 'info' }}">
+            <span>{{ message }}</span>
+            <button type="button" class="alert-close" data-alert-close aria-label="Dismiss">&times;</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+{%- endmacro %}
+
+{% macro admin_stat(value, label, icon_name, tone='purple') -%}
+<div class="admin-stat">
+  <div class="admin-stat-icon icon-{{ tone }}">{{ icon(icon_name) }}</div>
+  <div style="min-width:0;">
+    <div class="admin-stat-value">{{ value }}</div>
+    <div class="admin-stat-label">{{ label }}</div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro media_picker(name, label, selected_path, media_items, hint='') -%}
+<div class="form-group">
+  <label class="form-label" for="{{ name }}">{{ label }}</label>
+  <select id="{{ name }}" name="{{ name }}" class="form-control">
+    <option value="">— No image / use placeholder —</option>
+    {% for m in media_items %}
+      <option value="{{ m.image_path }}"{% if selected_path == m.image_path %} selected{% endif %}>
+        {{ m.title }} ({{ m.category }})
+      </option>
+    {% endfor %}
+    {% if selected_path and (media_items | selectattr('image_path', 'equalto', selected_path) | list | length == 0) %}
+      <option value="{{ selected_path }}" selected>Current: {{ selected_path }}</option>
+    {% endif %}
+  </select>
+  {% if hint %}<span class="form-hint">{{ hint }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro empty_row(colspan, message) -%}
+<tr>
+  <td colspan="{{ colspan }}" style="text-align:center;color:var(--text-muted);padding:26px 14px;">
+    {{ message }}
+  </td>
+</tr>
+{%- endmacro %}

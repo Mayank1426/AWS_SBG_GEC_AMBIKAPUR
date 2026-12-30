@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, page_hero %}
+
+{% block title %}Learning Resources – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Learn AWS',
+  'Learning Resources',
+  'Curated official AWS courses, documentation, architecture guides, and student programs to build your cloud skills.',
+  'Resources'
+) }}
+
+<div class="container">
+  <div class="filter-bar">
+    <div class="filter-pills">
+      <a href="{{ url_for('community.resources') }}" class="filter-pill{% if not category_filter and not difficulty_filter %} is-active{% endif %}">All</a>
+      {% for cat in categories %}
+        <a href="{{ url_for('community.resources', category=cat) }}" class="filter-pill{% if category_filter == cat %} is-active{% endif %}">{{ cat }}</a>
+      {% endfor %}
+      <a href="{{ url_for('community.resources', difficulty='beginner') }}" class="filter-pill{% if difficulty_filter == 'beginner' %} is-active{% endif %}">Beginner</a>
+      <a href="{{ url_for('community.resources', difficulty='intermediate') }}" class="filter-pill{% if difficulty_filter == 'intermediate' %} is-active{% endif %}">Intermediate</a>
+      <a href="{{ url_for('community.resources', difficulty='advanced') }}" class="filter-pill{% if difficulty_filter == 'advanced' %} is-active{% endif %}">Advanced</a>
+    </div>
+
+    {% if resources %}
+      <div class="search-input-wrap">
+        {{ icon('search') }}
+        <input type="search" class="form-control" placeholder="Search resources..." data-live-search="[data-search-item]" data-empty-target="#resourcesSearchEmpty" aria-label="Search learning resources">
+      </div>
+    {% endif %}
+  </div>
+
+  {% if resources %}
+    <div class="grid-3">
+      {% for res in resources %}
+        <article class="card card-interactive resource-card" data-search-item data-search-text="{{ res.title }} {{ res.category }} {{ res.resource_type }} {{ res.difficulty }} {{ res.description }}">
+          <div class="resource-card-meta">
+            <span class="badge badge-purple">{{ res.category }}</span>
+            <div style="display:flex;gap:6px;">
+              <span class="badge badge-blue">{{ res.resource_type | title }}</span>
+              <span class="badge badge-slate">{{ res.difficulty | title }}</span>
+            </div>
+          </div>
+          <h3>{{ res.title }}</h3>
+          <p>{{ res.description }}</p>
+          <a href="{{ res.url }}" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">
+            Open Resource {{ icon('external') }}
+          </a>
+        </article>
+      {% endfor %}
+    </div>
+    <div id="resourcesSearchEmpty" style="display:none;margin-top:20px;">
+      {{ empty_state('No Matching Resources', 'Try a different keyword or clear the active filter.', 'search') }}
+    </div>
+  {% else %}
+    {{ empty_state('No Resources Found', 'No learning resources matched the selected filter.', 'book') }}
+  {% endif %}
+</div>
+{% endblock %}

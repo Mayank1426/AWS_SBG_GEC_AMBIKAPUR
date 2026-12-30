@@ -1,0 +1,101 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Leaderboard Management{% endblock %}
+{% block page_title %}Leaderboard Management{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Leaderboard Management</h1>
+    <p>Assign genuine participation points and control visibility for active community members.</p>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Add or Update Member Score</h2></div>
+  {% if available_members or entries %}
+    <form method="post" action="{{ url_for('admin.leaderboard_save') }}" data-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="lb_mem">Member <span class="req">*</span></label>
+          <select id="lb_mem" name="member_id" class="form-control" required>
+            <option value="">Select member...</option>
+            {% for m in available_members %}
+              <option value="{{ m.id }}">{{ m.full_name }} ({{ m.branch | branch_short }}, {{ m.year_of_study }})</option>
+            {% endfor %}
+            {% for e in entries %}
+              <option value="{{ e.member_id }}">{{ e.full_name }} — Current: {{ e.points }} pts</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lb_pts">Points <span class="req">*</span></label>
+          <input id="lb_pts" name="points" type="number" min="0" class="form-control" required value="0">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lb_ev">Events Attended</label>
+          <input id="lb_ev" name="events_attended" type="number" min="0" class="form-control" value="0">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lb_bd">Badges Count</label>
+          <input id="lb_bd" name="badges_count" type="number" min="0" class="form-control" value="0">
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="lb_note">Contribution Note</label>
+          <input id="lb_note" name="contributions_note" class="form-control" placeholder="e.g. Hosted Cloud 101 session">
+        </div>
+        <div class="form-group full">
+          <label class="toggle-item" style="max-width:260px;">
+            <input type="checkbox" name="is_visible" value="1" checked>
+            <span>Visible on public leaderboard</span>
+          </label>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">Save Ranking</button>
+    </form>
+  {% else %}
+    <p style="color:var(--text-muted);font-size:0.88rem;">Approve members first before adding leaderboard scores (no fake entries allowed).</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Current Rankings ({{ entries | length }})</h2>
+    <div class="search-input-wrap">
+      {{ icon('search') }}
+      <input type="search" class="form-control" placeholder="Search member..." data-live-search="[data-lb-row]">
+    </div>
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Rank</th><th>Member</th><th>Branch</th><th>Events</th><th>Points</th><th>Visible</th><th>Action</th></tr></thead>
+      <tbody>
+        {% if entries %}
+          {% for e in entries %}
+            <tr data-lb-row data-search-text="{{ e.full_name }} {{ e.branch }}">
+              <td><span class="lb-rank lb-rank-{{ loop.index }}">{{ loop.index }}</span></td>
+              <td><strong>{{ e.full_name }}</strong><div style="font-size:0.74rem;color:var(--text-muted);">{{ e.contributions_note }}</div></td>
+              <td>{{ e.branch | branch_short }} · {{ e.year_of_study }}</td>
+              <td>{{ e.events_attended }}</td>
+              <td><strong>{{ e.points }} Pts</strong></td>
+              <td><span class="badge {% if e.is_visible %}badge-green{% else %}badge-slate{% endif %}">{{ 'Public' if e.is_visible else 'Hidden' }}</span></td>
+              <td>
+                <form method="post" action="{{ url_for('admin.leaderboard_delete', entry_id=e.id) }}"
+                      data-confirm="Remove {{ e.full_name }} from leaderboard?" data-confirm-title="Remove Entry" data-confirm-btn="Remove">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(7, 'No leaderboard entries yet.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

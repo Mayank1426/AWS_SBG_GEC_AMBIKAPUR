@@ -1,0 +1,64 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Backup &amp; Restore{% endblock %}
+{% block page_title %}Backup &amp; Restore{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Database Backup &amp; Restore</h1>
+    <p>Super Admin only. Every restore validates SQLite integrity and saves an automatic safety copy first.</p>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Create SQLite Backup</h2></div>
+  <form method="post" action="{{ url_for('admin.backup_create') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="notes" class="form-control" style="max-width:360px;" placeholder="Optional backup label (e.g. Before event launch)">
+    <button type="submit" class="btn btn-primary btn-sm">{{ icon('database') }} Create Backup Now</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Backup History ({{ backups | length }})</h2></div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Filename</th><th>Size</th><th>Created By</th><th>Notes</th><th>Created</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% if backups %}
+          {% for b in backups %}
+            <tr>
+              <td><strong>{{ b.filename }}</strong></td>
+              <td>{{ (b.size_bytes / 1024) | round(1) }} KB</td>
+              <td>{{ b.created_by_name or 'System' }}</td>
+              <td>{{ b.notes or '—' }}</td>
+              <td style="white-space:nowrap;">{{ b.created_at | fmt_date('%d %b %Y, %H:%M') }}</td>
+              <td>
+                {% if b.exists %}
+                  <div class="row-actions">
+                    <a href="{{ url_for('admin.backup_download', filename=b.filename) }}" class="btn btn-outline btn-xs">{{ icon('download') }} Download</a>
+                    <form method="post" action="{{ url_for('admin.backup_restore') }}"
+                          data-confirm="Restore live database from '{{ b.filename }}'? An automatic pre-restore safety backup will be created first."
+                          data-confirm-title="Restore Database" data-confirm-btn="Restore Now">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <input type="hidden" name="filename" value="{{ b.filename }}">
+                      <button type="submit" class="btn btn-danger btn-xs">Restore</button>
+                    </form>
+                  </div>
+                {% else %}
+                  <span class="badge badge-slate">File missing</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(6, 'No backups created yet. Create your first snapshot above.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

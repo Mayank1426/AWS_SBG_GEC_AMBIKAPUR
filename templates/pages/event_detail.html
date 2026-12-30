@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import image_slot, page_hero, status_badge %}
+
+{% block title %}{{ event.title }} – {{ site.site_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  event.category,
+  event.title,
+  event.short_description,
+  'Event Details'
+) }}
+
+<div class="container">
+  <div class="split-layout">
+    <div style="display:flex;flex-direction:column;gap:20px;">
+      <div class="card" style="padding:14px;">
+        {{ image_slot(event.image_path, event.title, 'Event Cover Pending Upload', 'calendar', 'ratio-16x9', 'Uploaded via Admin Panel') }}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Event Overview</h2>
+          {{ status_badge(event.status) }}
+        </div>
+        <dl class="detail-list" style="margin-top:0;margin-bottom:18px;">
+          <div class="detail-item">
+            <dt>Date</dt>
+            <dd>{{ event.event_date | fmt_date }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Time</dt>
+            <dd>
+              {% if event.start_time %}
+                {{ event.start_time }}{% if event.end_time %} – {{ event.end_time }}{% endif %}
+              {% else %}
+                To be announced
+              {% endif %}
+            </dd>
+          </div>
+          <div class="detail-item">
+            <dt>Venue</dt>
+            <dd>{{ event.venue }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Registrations</dt>
+            <dd>
+              {{ registered_count }}{% if event.max_participants %} / {{ event.max_participants }}{% endif %}
+            </dd>
+          </div>
+        </dl>
+
+        {% if event.full_description %}
+          <p style="color:var(--text-secondary);white-space:pre-line;margin-bottom:14px;">{{ event.full_description }}</p>
+        {% endif %}
+
+        {% if event.speaker_name %}
+          <div class="info-box" style="margin-bottom:14px;">
+            <strong>Speaker / Facilitator:</strong> {{ event.speaker_name }}
+          </div>
+        {% endif %}
+
+        {% if event.agenda %}
+          <h3 style="font-size:1rem;margin-bottom:8px;">Session Agenda</h3>
+          <p style="color:var(--text-secondary);white-space:pre-line;font-size:0.9rem;">{{ event.agenda }}</p>
+        {% endif %}
+      </div>
+
+      {% if related_media %}
+        <div class="card">
+          <div class="card-head">
+            <h3>Event Photos</h3>
+            <a href="{{ url_for('community.media_gallery') }}" class="link-arrow">Full Gallery {{ icon('arrow-right') }}</a>
+          </div>
+          <div class="media-preview-grid">
+            {% for photo in related_media %}
+              {{ image_slot(photo.image_path, photo.title, photo.title, 'image', 'ratio-4x3') }}
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-purple">{{ icon('users') }}</span>
+          <h2>Event Registration</h2>
+        </div>
+      </div>
+
+      {% if can_register %}
+        {% if event.registration_url %}
+          <div class="info-box" style="margin-bottom:16px;">
+            <strong>Google Form Registration</strong>
+            <p style="margin-top:6px;">
+              Registration for this event is handled through our official Google Form. Click below to complete your registration.
+            </p>
+          </div>
+          <a href="{{ event.registration_url }}" class="btn btn-primary btn-block" target="_blank" rel="noopener noreferrer">
+            Register via Google Form {{ icon('external') }}
+          </a>
+          <p class="form-hint" style="margin-top:10px;text-align:center;">
+            Opens the official Google Form in a new tab. After attending, your certificate will be available on our Certificates page.
+          </p>
+        {% else %}
+        <form method="post" action="{{ url_for('events.register_event', slug=event.slug) }}" data-validate novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label" for="reg_name">Full Name <span class="req">*</span></label>
+              <input id="reg_name" name="full_name" type="text" class="form-control" required minlength="2" value="{{ form_data.get('full_name', '') }}" placeholder="Your full name">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="reg_email">Email Address <span class="req">*</span></label>
+              <input id="reg_email" name="email" type="email" class="form-control" required value="{{ form_data.get('email', '') }}" placeholder="you@example.com">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg_phone">Phone Number</label>
+              <input id="reg_phone" name="phone" type="tel" class="form-control" value="{{ form_data.get('phone', '') }}" placeholder="+91 98765 43210">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg_roll">Roll No. / Student ID</label>
+              <input id="reg_roll" name="student_id" type="text" class="form-control" value="{{ form_data.get('student_id', '') }}" placeholder="e.g. 2201...">
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg_branch">Branch <span class="req">*</span></label>
+              <select id="reg_branch" name="branch" class="form-control" required>
+                <option value="">Select branch</option>
+                {% for b in branches %}
+                  <option value="{{ b }}"{% if form_data.get('branch') == b %} selected{% endif %}>{{ b }}</option>
+                {% endfor %}
+              </select>
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg_year">Year of Study <span class="req">*</span></label>
+              <select id="reg_year" name="year_of_study" class="form-control" required>
+                <option value="">Select year</option>
+                {% for y in years %}
+                  <option value="{{ y }}"{% if form_data.get('year_of_study') == y %} selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+              </select>
+              <span class="form-error"></span>
+            </div>
+
+            <div class="form-group full">
+              <label class="form-label" for="reg_exp">What do you hope to learn?</label>
+              <textarea id="reg_exp" name="expectation" class="form-control" rows="3" placeholder="Optional note for the organizers...">{{ form_data.get('expectation', '') }}</textarea>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" style="margin-top:16px;">
+            Confirm Registration {{ icon('arrow-right') }}
+          </button>
+          <p class="form-hint" style="margin-top:10px;text-align:center;">
+            No student login required. Registrations are stored directly in our event database.
+          </p>
+        </form>
+        {% endif %}
+      {% else %}
+        <div class="info-box info-box-amber">
+          <strong>Registration Unavailable</strong>
+          <p style="margin-top:4px;">{{ closed_reason }}</p>
+        </div>
+        <a href="{{ url_for('events.list_events') }}" class="btn btn-outline btn-block" style="margin-top:14px;">
+          Explore Other Events
+        </a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

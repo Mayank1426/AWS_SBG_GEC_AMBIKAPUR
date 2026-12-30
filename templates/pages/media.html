@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, image_slot, page_hero %}
+
+{% block title %}Media Gallery – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Moments & Highlights',
+  'Media Gallery',
+  'Real photographs from workshops, sessions, and community activities at ' ~ site.college_full_name ~ '.',
+  'Media Gallery'
+) }}
+
+<div class="container">
+  {% if categories %}
+    <div class="filter-bar">
+      <div class="filter-pills">
+        <a href="{{ url_for('community.media_gallery') }}" class="filter-pill{% if not category_filter %} is-active{% endif %}">All Photos</a>
+        {% for cat in categories %}
+          <a href="{{ url_for('community.media_gallery', category=cat) }}" class="filter-pill{% if category_filter == cat %} is-active{% endif %}">{{ cat }}</a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if media_items %}
+    <div class="grid-3">
+      {% for photo in media_items %}
+        {% set valid_file = photo.image_path and (photo.image_path | asset_exists) %}
+        <article class="card card-interactive media-card"
+                 {% if valid_file %}
+                   data-lightbox-trigger
+                   data-src="{{ url_for('static', filename=(photo.image_path | asset_path)) }}"
+                   data-title="{{ photo.title }}"
+                   data-caption="{{ photo.caption or '' }}"
+                 {% endif %}>
+          {{ image_slot(photo.image_path, photo.title, photo.title, 'image', 'ratio-4x3', 'Pending upload') }}
+          <div class="media-card-body">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+              <span class="badge badge-purple">{{ photo.category }}</span>
+              <span class="announce-date">{{ photo.uploaded_at | fmt_date }}</span>
+            </div>
+            <h3>{{ photo.title }}</h3>
+            {% if photo.caption %}<p>{{ photo.caption }}</p>{% endif %}
+            {% if photo.event_slug %}
+              <a href="{{ url_for('events.event_detail', slug=photo.event_slug) }}" class="link-arrow" style="margin-top:8px;">
+                {{ photo.event_title }} {{ icon('arrow-right') }}
+              </a>
+            {% endif %}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="grid-3" style="margin-bottom:20px;">
+      {% for idx in range(3) %}
+        <div class="card" style="padding:12px;">
+          {{ image_slot('', 'Media placeholder', 'Photo Slot ' ~ (idx + 1), 'image', 'ratio-4x3', 'Awaiting real SBG photo') }}
+        </div>
+      {% endfor %}
+    </div>
+    {{ empty_state(
+      'No Community Photos Uploaded Yet',
+      'We never display stock or fabricated photos. Authentic event and community photographs will appear here once uploaded through the future Admin Panel.',
+      'image'
+    ) }}
+  {% endif %}
+</div>
+
+{# Reusable Lightbox Modal #}
+<div class="lightbox" data-lightbox role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <div class="lightbox-panel">
+    <div class="lightbox-media">
+      <img src="" alt="" data-lightbox-img>
+    </div>
+    <div class="lightbox-caption">
+      <div>
+        <h3 data-lightbox-title></h3>
+        <p data-lightbox-caption></p>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" data-lightbox-close>Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}

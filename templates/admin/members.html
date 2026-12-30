@@ -1,0 +1,264 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Members Management{% endblock %}
+{% block page_title %}Members Management{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Members Management</h1>
+    <p>Verified Founding Members and community members with immutable Member IDs and linked application records.</p>
+  </div>
+  <div class="admin-actions-row">
+    <a href="{{ url_for('admin.members_sample_csv') }}" class="btn btn-outline btn-sm">{{ icon('download') }} Sample
+      CSV</a>
+    <a href="{{ url_for('admin.members_export') }}" class="btn btn-outline btn-sm">{{ icon('download') }} Export CSV</a>
+  </div>
+</div>
+
+{# Bulk Google Form CSV Import & Quick Add Single Member #}
+<section class="admin-split">
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title-group">
+        <span class="card-icon icon-purple">{{ icon('upload') }}</span>
+        <h2>Import Google Form / Excel (CSV / XLSX)</h2>
+      </div>
+    </div>
+    <p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:12px;">
+      Upload a <strong>.csv</strong> or <strong>.xlsx (Excel)</strong> file exported from Google Sheets or Excel.
+      Common column names (Name, Email, Personal Email, Branch, Year, Roll/Enrollment No, Phone) are auto-detected,
+      duplicates are skipped, and unique <code>SBG-FM-YYYY-XXXX</code> IDs are assigned automatically.
+    </p>
+    <form method="post" action="{{ url_for('admin.members_import_csv') }}" enctype="multipart/form-data" data-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="imp_csv">CSV or Excel (.xlsx) File <span class="req">*</span></label>
+          <input id="imp_csv" name="csv_file" type="file"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="imp_type">Import As</label>
+          <select id="imp_type" name="member_type" class="form-control">
+            <option value="founding" selected>Founding Members (active)</option>
+            <option value="community">Community Members (active)</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:12px;">
+        {{ icon('upload') }} Import Members
+      </button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Add Single Member</h2>
+    </div>
+    <form method="post" action="{{ url_for('admin.members_add') }}" data-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label">Full Name <span class="req">*</span></label><input
+            name="full_name" class="form-control" required placeholder="Full name"></div>
+        <div class="form-group"><label class="form-label">College Email <span class="req">*</span></label><input
+            name="email" type="email" class="form-control" required placeholder="student@college.edu"></div>
+        <div class="form-group"><label class="form-label">Personal Email</label><input name="personal_email"
+            type="email" class="form-control" placeholder="optional"></div>
+        <div class="form-group"><label class="form-label">Contact Number</label><input name="phone" class="form-control"
+            placeholder="10-digit number"></div>
+        <div class="form-group"><label class="form-label">Enrollment No.</label><input name="student_id"
+            class="form-control" placeholder="Roll / Student ID"></div>
+        <div class="form-group">
+          <label class="form-label">Branch</label>
+          <select name="branch" class="form-control">
+            {% for b in branches %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Year</label>
+          <select name="year_of_study" class="form-control">
+            {% for y in years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select name="member_type" class="form-control">
+            <option value="founding">Founding Member</option>
+            <option value="community">Community Member</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:12px;">{{ icon('user-plus') }} Add
+        Member</button>
+    </form>
+  </div>
+</section>
+
+<div class="filter-bar" style="margin-bottom:0;">
+  <div class="filter-pills">
+    <a href="{{ url_for('admin.members_list') }}" class="filter-pill{% if not member_type %} is-active{% endif %}">All
+      ({{ counts.all }})</a>
+    <a href="{{ url_for('admin.members_list', type='founding') }}"
+      class="filter-pill{% if member_type == 'founding' %} is-active{% endif %}">Founding Members ({{ counts.founding
+      }})</a>
+    <a href="{{ url_for('admin.members_list', type='community') }}"
+      class="filter-pill{% if member_type == 'community' %} is-active{% endif %}">Community ({{ counts.community }})</a>
+  </div>
+</div>
+
+{% if edit_member %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Edit Member: {{ edit_member.full_name }}</h2>
+      <span class="badge badge-purple" style="margin-top:4px;">{{ edit_member.member_code or ('#' ~ edit_member.id)
+        }}</span>
+      {% if edit_member.application_code %}
+      <span class="badge badge-blue" style="margin-top:4px;">App: {{ edit_member.application_code }}</span>
+      {% endif %}
+    </div>
+    <a href="{{ url_for('admin.members_list') }}" class="btn btn-outline btn-xs">Close</a>
+  </div>
+  <form method="post" action="{{ url_for('admin.members_save', member_id=edit_member.id) }}" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group"><label class="form-label">Full Name</label><input name="full_name" class="form-control"
+          required value="{{ edit_member.full_name }}"></div>
+      <div class="form-group"><label class="form-label">College Email</label><input name="email" type="email"
+          class="form-control" required value="{{ edit_member.email }}"></div>
+      <div class="form-group"><label class="form-label">Personal Email</label><input name="personal_email" type="email"
+          class="form-control" value="{{ edit_member.personal_email or '' }}"></div>
+      <div class="form-group"><label class="form-label">Contact Number</label><input name="phone" class="form-control"
+          value="{{ edit_member.phone or '' }}"></div>
+      <div class="form-group"><label class="form-label">Enrollment / Student ID</label><input name="student_id"
+          class="form-control" value="{{ edit_member.student_id or '' }}"></div>
+      <div class="form-group">
+        <label class="form-label">Branch</label>
+        <select name="branch" class="form-control">
+          {% for b in branches %}<option value="{{ b }}" {% if edit_member.branch==b %} selected{% endif %}>{{ b }}
+          </option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Academic Year</label>
+        <select name="year_of_study" class="form-control">
+          {% for y in years %}<option value="{{ y }}" {% if edit_member.year_of_study==y %} selected{% endif %}>{{ y }}
+          </option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Category</label>
+        <select name="member_type" class="form-control">
+          <option value="founding" {% if edit_member.member_type=='founding' %} selected{% endif %}>Founding Member
+          </option>
+          <option value="community" {% if edit_member.member_type=='community' %} selected{% endif %}>Community Member
+          </option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select name="status" class="form-control">
+          <option value="active" {% if edit_member.status=='active' %} selected{% endif %}>Active</option>
+          <option value="inactive" {% if edit_member.status=='inactive' %} selected{% endif %}>Inactive</option>
+          <option value="alumni" {% if edit_member.status=='alumni' %} selected{% endif %}>Alumni</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Immutable Member ID</label>
+        <input class="form-control" value="{{ edit_member.member_code }}" readonly disabled>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">Save Member</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <form method="get" class="filter-bar">
+    {% if member_type %}<input type="hidden" name="type" value="{{ member_type }}">{% endif %}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;">
+      <input name="q" class="form-control" value="{{ q }}" placeholder="Search Member ID, name, email, roll no..."
+        style="max-width:280px;">
+      <select name="branch" class="form-control" style="max-width:210px;">
+        <option value="">All Branches</option>
+        {% for b in branches %}<option value="{{ b }}" {% if branch==b %} selected{% endif %}>{{ b }}</option>{% endfor
+        %}
+      </select>
+      <select name="year" class="form-control" style="max-width:140px;">
+        <option value="">All Years</option>
+        {% for y in years %}<option value="{{ y }}" {% if year==y %} selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+      <select name="status" class="form-control" style="max-width:140px;">
+        <option value="">All Status</option>
+        {% for st in ('active', 'inactive', 'alumni') %}<option value="{{ st }}" {% if status==st %} selected{% endif
+          %}>{{ st | title }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    </div>
+  </form>
+
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Member ID</th>
+          <th>Member &amp; Emails</th>
+          <th>Enrollment No.</th>
+          <th>Branch / Year</th>
+          <th>Category</th>
+          <th>Status</th>
+          <th>Approved / Joined</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if members %}
+        {% for m in members %}
+        <tr>
+          <td>
+            <strong>{{ m.member_code or ('#' ~ m.id) }}</strong>
+            {% if m.application_code %}
+            <div style="font-size:0.72rem;color:var(--text-muted);">{{ m.application_code }}</div>
+            {% endif %}
+          </td>
+          <td>
+            <strong>{{ m.full_name }}</strong>
+            <div style="font-size:0.74rem;color:var(--text-muted);">{{ m.email }}</div>
+            {% if m.personal_email %}
+            <div style="font-size:0.72rem;color:var(--text-muted);">Personal: {{ m.personal_email }}</div>
+            {% endif %}
+          </td>
+          <td>{{ m.student_id or '—' }}</td>
+          <td>{{ m.branch | branch_short }} · {{ m.year_of_study }}</td>
+          <td><span class="badge {% if m.member_type == 'founding' %}badge-purple{% else %}badge-blue{% endif %}">{{
+              m.member_type | title }}</span></td>
+          <td><span
+              class="badge {% if m.status == 'active' %}badge-green{% elif m.status == 'inactive' %}badge-red{% else %}badge-slate{% endif %}">{{
+              m.status | title }}</span></td>
+          <td style="white-space:nowrap;font-size:0.78rem;">{{ (m.approved_at or m.joined_at) | fmt_date }}</td>
+          <td>
+            <div class="row-actions">
+              <a href="{{ url_for('admin.members_list', member_id=m.id) }}" class="btn btn-outline btn-xs">{{ icon('edit') }} Edit</a>
+              {% if m.member_type == 'founding' and m.status == 'active' %}
+                {% if m.fm_cert_id %}
+                  <a href="{{ url_for('admin.certificates_view', cert_id=m.fm_cert_id) }}" class="btn btn-outline btn-xs" target="_blank" rel="noopener">{{ icon('eye') }} View Cert</a>
+                {% else %}
+                  <a href="{{ url_for('admin.certificate_generate', category='founding_member', member_id=m.id) }}" class="btn btn-primary btn-xs">{{ icon('award') }} Generate Cert</a>
+                {% endif %}
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+        {% else %}
+        {{ empty_row(8, 'No members found. Approve Founding Member applications to populate this directory.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

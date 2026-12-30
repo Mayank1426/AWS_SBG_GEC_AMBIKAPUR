@@ -1,0 +1,255 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row, media_picker %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Events Management{% endblock %}
+{% block page_title %}Events Management{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Events Management</h1>
+    <p>Create events with Google Form registration links, import attended students (CSV / Excel), and issue certificates.</p>
+  </div>
+  <div class="admin-actions-row">
+    <a href="{{ url_for('admin.events_sample_csv') }}" class="btn btn-outline btn-sm">{{ icon('download') }} Sample Attendee CSV</a>
+    {% if edit_event %}
+      <a href="{{ url_for('admin.events_list') }}" class="btn btn-outline btn-sm">+ New Event</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{ 'Edit Event: ' ~ edit_event.title if edit_event else 'Create New Event' }}</h2>
+  </div>
+  <form method="post" action="{{ url_for('admin.events_save', event_id=edit_event.id) if edit_event else url_for('admin.events_save') }}" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label" for="ev_title">Event Title <span class="req">*</span></label>
+        <input id="ev_title" name="title" class="form-control" required value="{{ edit_event.title if edit_event else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_cat">Category</label>
+        <input id="ev_cat" name="category" class="form-control" value="{{ edit_event.category if edit_event else 'Workshop' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_date">Event Date <span class="req">*</span></label>
+        <input id="ev_date" name="event_date" type="date" class="form-control" required value="{{ edit_event.event_date if edit_event else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_venue">Venue <span class="req">*</span></label>
+        <input id="ev_venue" name="venue" class="form-control" required value="{{ edit_event.venue if edit_event else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_start">Start Time</label>
+        <input id="ev_start" name="start_time" class="form-control" value="{{ edit_event.start_time if edit_event else '' }}" placeholder="e.g. 10:30 AM">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_end">End Time</label>
+        <input id="ev_end" name="end_time" class="form-control" value="{{ edit_event.end_time if edit_event else '' }}" placeholder="e.g. 01:00 PM">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_status">Status</label>
+        <select id="ev_status" name="status" class="form-control">
+          {% for st in ('upcoming', 'ongoing', 'completed', 'cancelled') %}
+            <option value="{{ st }}"{% if edit_event and edit_event.status == st %} selected{% endif %}>{{ st | title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_speaker">Speaker / Facilitator</label>
+        <input id="ev_speaker" name="speaker_name" class="form-control" value="{{ edit_event.speaker_name if edit_event else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_deadline">Registration Deadline</label>
+        <input id="ev_deadline" name="registration_deadline" type="date" class="form-control" value="{{ edit_event.registration_deadline or '' if edit_event else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev_max">Max Participants</label>
+        <input id="ev_max" name="max_participants" type="number" min="1" class="form-control" value="{{ edit_event.max_participants or '' if edit_event else '' }}">
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="ev_regurl">Google Form Registration Link</label>
+        <input id="ev_regurl" name="registration_url" type="url" class="form-control" value="{{ edit_event.registration_url or '' if edit_event else '' }}" placeholder="https://forms.gle/... or https://docs.google.com/forms/...">
+        <span class="form-hint">When added, the public event page shows a <strong>Register via Google Form</strong> button. Leave empty to use the built-in form.</span>
+      </div>
+      <div class="form-group full">
+        {{ media_picker('image_path', 'Event Cover Image', edit_event.image_path if edit_event else '', media_items) }}
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="ev_short">Short Description <span class="req">*</span></label>
+        <textarea id="ev_short" name="short_description" class="form-control" rows="2" required>{{ edit_event.short_description if edit_event else '' }}</textarea>
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="ev_full">Full Description</label>
+        <textarea id="ev_full" name="full_description" class="form-control" rows="3">{{ edit_event.full_description if edit_event else '' }}</textarea>
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="ev_agenda">Session Agenda</label>
+        <textarea id="ev_agenda" name="agenda" class="form-control" rows="2">{{ edit_event.agenda if edit_event else '' }}</textarea>
+      </div>
+      <div class="form-group full">
+        <div class="toggle-grid">
+          <label class="toggle-item"><input type="checkbox" name="is_published" value="1"{% if not edit_event or edit_event.is_published %} checked{% endif %}><span>Published on public site</span></label>
+          <label class="toggle-item"><input type="checkbox" name="registration_enabled" value="1"{% if not edit_event or edit_event.registration_enabled %} checked{% endif %}><span>Registration open</span></label>
+          <label class="toggle-item"><input type="checkbox" name="is_featured" value="1"{% if edit_event and edit_event.is_featured %} checked{% endif %}><span>Featured on homepage</span></label>
+        </div>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ 'Update Event' if edit_event else 'Create Event' }}</button>
+  </form>
+</section>
+
+{# ---------- Upload Event Attendees (CSV / Excel) ---------- #}
+<section class="card">
+  <div class="card-head">
+    <div class="card-title-group">
+      <span class="card-icon icon-purple">{{ icon('upload') }}</span>
+      <h2>Upload Event Attendees (CSV / Excel)</h2>
+    </div>
+    {% if edit_event and attended_total > 0 %}
+      <a href="{{ url_for('admin.certificate_bulk', event_id=edit_event.id, category='participation') }}" class="btn btn-primary btn-sm">
+        {{ icon('award') }} Generate Certificates ({{ attended_total }} Attended)
+      </a>
+    {% endif %}
+  </div>
+  <p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:12px;">
+    Upload your Google Form / attendance sheet as <strong>.csv</strong> or <strong>.xlsx (Excel)</strong>.
+    Students imported as <strong>Attended</strong> become immediately eligible for bulk Event Participation certificates — no need to fill another form!
+  </p>
+  <form method="post"
+        action="{{ url_for('admin.events_import_attendees', event_id=edit_event.id) if edit_event else url_for('admin.events_import_attendees') }}"
+        enctype="multipart/form-data" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      {% if not edit_event %}
+        <div class="form-group">
+          <label class="form-label" for="imp_ev">Select Event <span class="req">*</span></label>
+          <select id="imp_ev" name="event_id" class="form-control" required>
+            <option value="">— Choose event —</option>
+            {% for ev in events %}
+              <option value="{{ ev.id }}">{{ ev.title }} ({{ ev.event_date | fmt_date }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      {% endif %}
+      <div class="form-group">
+        <label class="form-label" for="att_file">CSV or Excel (.xlsx) File <span class="req">*</span></label>
+        <input id="att_file" name="attendee_file" type="file"
+               accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+               class="form-control" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="att_status">Import As</label>
+        <select id="att_status" name="import_status" class="form-control">
+          <option value="attended" selected>Attended (Eligible for Certificate)</option>
+          <option value="registered">Registered Only</option>
+        </select>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:12px;">
+      {{ icon('upload') }} Import Attendees
+    </button>
+  </form>
+</section>
+
+{% if edit_event and registrations is defined %}
+<section class="card">
+  <div class="card-head">
+    <h2>Participants for {{ edit_event.title }} ({{ registrations | length }} total · {{ attended_total }} attended)</h2>
+    {% if attended_total > 0 %}
+      <a href="{{ url_for('admin.certificate_bulk', event_id=edit_event.id, category='participation') }}" class="btn btn-outline btn-xs">
+        {{ icon('award') }} Bulk Certificates
+      </a>
+    {% endif %}
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Name</th><th>Email / Roll</th><th>Branch / Year</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% if registrations %}
+          {% for r in registrations %}
+            <tr>
+              <td><strong>{{ r.full_name }}</strong></td>
+              <td>{{ r.email }}{% if r.student_id %}<div style="font-size:0.74rem;color:var(--text-muted);">{{ r.student_id }}</div>{% endif %}</td>
+              <td>{{ r.branch | branch_short }} · {{ r.year_of_study }}</td>
+              <td>
+                <span class="badge {% if r.status == 'attended' %}badge-green{% elif r.status == 'cancelled' %}badge-red{% else %}badge-blue{% endif %}">
+                  {{ r.status | title }}
+                </span>
+              </td>
+              <td>
+                <div class="row-actions">
+                  <form method="post" action="{{ url_for('admin.events_registration_status', event_id=edit_event.id, reg_id=r.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if r.status != 'attended' %}
+                      <button type="submit" name="status" value="attended" class="btn btn-success-soft btn-xs">Mark Attended</button>
+                    {% else %}
+                      <button type="submit" name="status" value="registered" class="btn btn-outline btn-xs">Mark Registered</button>
+                    {% endif %}
+                  </form>
+                  <form method="post" action="{{ url_for('admin.events_registration_delete', event_id=edit_event.id, reg_id=r.id) }}"
+                        data-confirm="Remove '{{ r.full_name }}' from this event?" data-confirm-title="Remove Participant" data-confirm-btn="Remove">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(5, 'No participants yet. Upload a CSV or Excel attendance sheet above.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><h2>All Events ({{ events | length }})</h2></div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Event</th><th>Date</th><th>Venue</th><th>Regs / Attended</th><th>Status</th><th>Visibility</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% if events %}
+          {% for ev in events %}
+            <tr>
+              <td>
+                <strong>{{ ev.title }}</strong>
+                <div style="font-size:0.74rem;color:var(--text-muted);">
+                  {{ ev.category }}{% if ev.registration_url %} · Google Form{% endif %}
+                </div>
+              </td>
+              <td>{{ ev.event_date | fmt_date }}</td>
+              <td>{{ ev.venue }}</td>
+              <td>{{ ev.reg_count }} / <strong style="color:#059669;">{{ ev.attended_count }}</strong></td>
+              <td><span class="badge badge-purple">{{ ev.status | title }}</span></td>
+              <td><span class="badge {% if ev.is_published %}badge-green{% else %}badge-slate{% endif %}">{{ 'Published' if ev.is_published else 'Draft' }}</span></td>
+              <td>
+                <div class="row-actions">
+                  <a href="{{ url_for('admin.events_edit', event_id=ev.id) }}" class="btn btn-outline btn-xs">{{ icon('edit') }} Manage</a>
+                  {% if ev.attended_count > 0 %}
+                    <a href="{{ url_for('admin.certificate_bulk', event_id=ev.id, category='participation') }}" class="btn btn-primary btn-xs">{{ icon('award') }} Certs</a>
+                  {% endif %}
+                  <a href="{{ url_for('events.event_detail', slug=ev.slug) }}" class="btn btn-outline btn-xs" target="_blank">View</a>
+                  <form method="post" action="{{ url_for('admin.events_delete', event_id=ev.id) }}"
+                        data-confirm="Delete event '{{ ev.title }}' and all its registrations?"
+                        data-confirm-title="Delete Event" data-confirm-btn="Delete">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(7, 'No events created yet. Use the form above to publish your first event.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, image_slot, page_hero %}
+
+{% block title %}Our Team – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Leadership & Coordinators',
+  'Our Team',
+  'Meet the faculty advisors, core student leads, and volunteers driving AWS Student Builder Group at ' ~ site.college_name ~ '.',
+  'Our Team'
+) }}
+
+<div class="container">
+  {% if total_team > 0 %}
+    {% set section_labels = [
+      ('faculty', 'Faculty Coordinators'),
+      ('core', 'Core Leadership Team'),
+      ('volunteer', 'Community Volunteers'),
+    ] %}
+    {% for key, heading in section_labels %}
+      {% set group = grouped_team[key] %}
+      {% if group %}
+        <section class="team-section">
+          <div class="section-heading">
+            <h2>{{ heading }}</h2>
+            <span class="badge badge-purple">{{ group | length }}</span>
+          </div>
+          <div class="grid-4">
+            {% for member in group %}
+              <article class="card card-interactive team-card">
+                <div class="team-avatar">
+                  {{ image_slot(member.photo_path, member.full_name, member.full_name[:2] | upper, 'user', 'ratio-1x1') }}
+                </div>
+                <div>
+                  <h3>{{ member.full_name }}</h3>
+                  <div class="team-role">{{ member.role }}</div>
+                  {% if member.department or member.year_of_study %}
+                    <div class="team-meta">
+                      {{ member.department }}{% if member.department and member.year_of_study %} · {% endif %}{{ member.year_of_study }}
+                    </div>
+                  {% endif %}
+                </div>
+                {% if member.bio %}
+                  <p class="team-bio">{{ member.bio }}</p>
+                {% endif %}
+                <div class="team-links">
+                  {% if member.linkedin_url %}
+                    <a href="{{ member.linkedin_url }}" class="social-btn" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn">{{ icon('linkedin') }}</a>
+                  {% endif %}
+                  {% if member.github_url %}
+                    <a href="{{ member.github_url }}" class="social-btn" target="_blank" rel="noopener noreferrer" aria-label="GitHub">{{ icon('github') }}</a>
+                  {% endif %}
+                  {% if member.email %}
+                    <a href="mailto:{{ member.email }}" class="social-btn" aria-label="Email">{{ icon('mail') }}</a>
+                  {% endif %}
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+    {% endfor %}
+  {% else %}
+    {{ empty_state(
+      'Team Directory Coming Soon',
+      'We only list verified faculty advisors, leads, and volunteers. Profiles and photographs will appear here once added through the Admin Panel.',
+      'users',
+      'Apply as Founding Member',
+      url_for('membership.join')
+    ) }}
+  {% endif %}
+</div>
+{% endblock %}

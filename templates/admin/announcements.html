@@ -1,0 +1,112 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row, media_picker %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Announcements{% endblock %}
+{% block page_title %}Announcements{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Announcement Management</h1>
+    <p>Publish, pin, edit, or hide official notices displayed on the homepage and Announcements page.</p>
+  </div>
+  {% if edit_item %}
+    <a href="{{ url_for('admin.announcements_list') }}" class="btn btn-outline btn-sm">+ New Announcement</a>
+  {% endif %}
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>{{ 'Edit Announcement' if edit_item else 'Create Announcement' }}</h2></div>
+  <form method="post" action="{{ url_for('admin.announcements_save', ann_id=edit_item.id) if edit_item else url_for('admin.announcements_save') }}" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label" for="an_title">Title <span class="req">*</span></label>
+        <input id="an_title" name="title" class="form-control" required value="{{ edit_item.title if edit_item else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="an_cat">Category</label>
+        <input id="an_cat" name="category" class="form-control" value="{{ edit_item.category if edit_item else 'General' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="an_date">Publication Date <span class="req">*</span></label>
+        <input id="an_date" name="published_date" type="date" class="form-control" required value="{{ edit_item.published_date if edit_item else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="an_exp">Expiry Date (optional)</label>
+        <input id="an_exp" name="expires_at" type="date" class="form-control" value="{{ edit_item.expires_at or '' if edit_item else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="an_pri">Priority</label>
+        <select id="an_pri" name="priority" class="form-control">
+          <option value="normal"{% if edit_item and edit_item.priority == 'normal' %} selected{% endif %}>Normal</option>
+          <option value="important"{% if edit_item and edit_item.priority == 'important' %} selected{% endif %}>Important</option>
+        </select>
+      </div>
+      {{ media_picker('image_path', 'Optional Image', edit_item.image_path if edit_item else '', media_items) }}
+      <div class="form-group full">
+        <label class="form-label" for="an_sum">Summary <span class="req">*</span></label>
+        <input id="an_sum" name="summary" class="form-control" required value="{{ edit_item.summary if edit_item else '' }}">
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="an_body">Full Content</label>
+        <textarea id="an_body" name="content" class="form-control" rows="3">{{ edit_item.content if edit_item else '' }}</textarea>
+      </div>
+      <div class="form-group full">
+        <div class="toggle-grid">
+          <label class="toggle-item"><input type="checkbox" name="is_active" value="1"{% if not edit_item or edit_item.is_active %} checked{% endif %}><span>Published on public site</span></label>
+          <label class="toggle-item"><input type="checkbox" name="is_pinned" value="1"{% if edit_item and edit_item.is_pinned %} checked{% endif %}><span>Pin to top</span></label>
+        </div>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ 'Update Announcement' if edit_item else 'Publish Announcement' }}</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>All Announcements ({{ announcements | length }})</h2></div>
+  <form method="get" class="filter-bar">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <input name="q" class="form-control" value="{{ q }}" placeholder="Search announcements..." style="max-width:260px;">
+      <select name="category" class="form-control" style="max-width:180px;">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat }}"{% if category == cat %} selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    </div>
+  </form>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Title</th><th>Category</th><th>Date</th><th>Priority</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% if announcements %}
+          {% for a in announcements %}
+            <tr>
+              <td><strong>{{ a.title }}</strong></td>
+              <td>{{ a.category }}</td>
+              <td>{{ a.published_date | fmt_date }}</td>
+              <td><span class="badge {% if a.priority == 'important' %}badge-amber{% else %}badge-slate{% endif %}">{{ a.priority | title }}</span></td>
+              <td><span class="badge {% if a.is_active %}badge-green{% else %}badge-slate{% endif %}">{{ 'Published' if a.is_active else 'Hidden' }}</span></td>
+              <td>
+                <div class="row-actions">
+                  <a href="{{ url_for('admin.announcements_list', ann_id=a.id) }}" class="btn btn-outline btn-xs">{{ icon('edit') }} Edit</a>
+                  <form method="post" action="{{ url_for('admin.announcements_delete', ann_id=a.id) }}"
+                        data-confirm="Delete announcement '{{ a.title }}'?" data-confirm-title="Delete Announcement" data-confirm-btn="Delete">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(6, 'No announcements found.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

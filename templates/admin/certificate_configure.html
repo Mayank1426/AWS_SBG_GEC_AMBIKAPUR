@@ -1,0 +1,250 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Configure Template – {{ tpl.name }}{% endblock %}
+{% block page_title %}Configure Certificate Fields{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Configure: {{ tpl.name }}</h1>
+    <p>Dimensions: <strong>{{ width_px }} × {{ height_px }} px</strong>. Click anywhere on the certificate image to position the selected field accurately.</p>
+  </div>
+  <div class="admin-actions-row">
+    <a href="{{ url_for('admin.certificate_template_preview_pdf', tpl_id=tpl.id) }}" class="btn btn-outline btn-sm" target="_blank">{{ icon('external') }} Open Live PDF Preview</a>
+    <a href="{{ url_for('admin.certificate_generate') }}" class="btn btn-primary btn-sm">Generate Certificate</a>
+    <a href="{{ url_for('admin.certificates_list') }}" class="btn btn-outline btn-sm">Back</a>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('admin.certificate_template_configure', tpl_id=tpl.id) }}" id="certConfigForm" data-width="{{ width_px }}" data-height="{{ height_px }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="admin-split">
+    {# Interactive Visual Preview Stage #}
+    <section class="card" style="position:sticky;top:calc(var(--admin-topbar-h) + 16px);">
+      <div class="card-head">
+        <h2>Visual Overlay Preview</h2>
+        <span class="badge badge-amber" id="activeFieldBadge">Click a field → then click image</span>
+      </div>
+      <div class="cert-stage-wrap" id="certStage">
+        <img src="{{ url_for('static', filename=(tpl.file_path | asset_path)) }}" alt="{{ tpl.name }}" class="cert-stage-img" id="certStageImg">
+        {% for key, label in field_defs %}
+          {% set fc = field_config[key] %}
+          {% set tx = '0%' if fc.align == 'left' else ('-100%' if fc.align == 'right' else '-50%') %}
+          <span class="cert-stage-marker{% if loop.first %} is-selected{% endif %}"
+                data-marker="{{ key }}"
+                style="left: {{ (fc.x / width_px * 100) | round(2) }}%;
+                       top: {{ (fc.y / height_px * 100) | round(2) }}%;
+                       transform: translate({{ tx }}, -50%);
+                       text-align: {{ fc.align }};
+                       color: {{ fc.color }};
+                       background: {{ fc.mask_bg if fc.mask_bg else 'rgba(15,23,42,0.18)' }};
+                       display: {{ 'block' if fc.enabled else 'none' }};">
+            {{ sample_values[key] }}
+          </span>
+        {% endfor %}
+      </div>
+      <p class="form-hint" style="margin-top:10px;">
+        Tip: Use <strong>Mask BG</strong> (e.g. <code>#161d27</code>) only if your uploaded Canva export still contains placeholder text like <em>"enter name here"</em>. Leave it empty for clean blank exports.
+      </p>
+    </section>
+
+    {# Field Coordinate Controls #}
+    <section class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card-head" style="margin-bottom:4px;flex-wrap:wrap;gap:8px;">
+        <h2>Dynamic Fields</h2>
+        <button type="submit" class="btn btn-primary btn-sm">{{ icon('check-circle') }} Save &amp; Apply Changes</button>
+      </div>
+
+      <div style="padding:10px 12px;border-radius:12px;background:var(--bg-lavender-soft);border:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+        <label class="form-label" for="apply_scope" style="font-size:0.78rem;margin:0;color:var(--navy-900);">Apply Format / Direction / Color Changes To</label>
+        <select name="apply_scope" id="apply_scope" class="form-control" style="font-size:0.82rem;padding:7px 10px;">
+          <option value="category" selected>All issued {{ category_label }} certificates ({{ cat_issued_count }})</option>
+          <option value="template">Only issued certificates using this template ({{ tpl_issued_count }})</option>
+          <option value="none">Future certificates only (do not regenerate existing)</option>
+        </select>
+        <span style="font-size:0.72rem;color:var(--text-muted);">
+          Existing certificate IDs, recipient names, and dates stay unchanged. Revoked certificates are skipped automatically.
+        </span>
+      </div>
+
+      {% for key, label in field_defs %}
+        {% set fc = field_config[key] %}
+        <div class="cert-field-card{% if loop.first %} is-selected{% endif %}" data-field-card="{{ key }}">
+          <div class="cert-field-head" data-select-field="{{ key }}" data-label="{{ label }}">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.86rem;cursor:pointer;">
+              <input type="checkbox" name="{{ key }}_enabled" value="1"{% if fc.enabled %} checked{% endif %} data-sync="{{ key }}">
+              <span>{{ label }}</span>
+            </label>
+            <button type="button" class="btn btn-outline btn-xs" data-select-field="{{ key }}" data-label="{{ label }}">Select to Place</button>
+          </div>
+
+          <div class="cert-mini-grid">
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">X (px)</label>
+              <input type="number" name="{{ key }}_x" value="{{ fc.x }}" class="form-control" style="padding:6px 8px;font-size:0.8rem;" data-sync="{{ key }}" data-prop="x">
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Y (px)</label>
+              <input type="number" name="{{ key }}_y" value="{{ fc.y }}" class="form-control" style="padding:6px 8px;font-size:0.8rem;" data-sync="{{ key }}" data-prop="y">
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Max Width</label>
+              <input type="number" name="{{ key }}_max_width" value="{{ fc.max_width }}" class="form-control" style="padding:6px 8px;font-size:0.8rem;" data-sync="{{ key }}">
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Font</label>
+              <select name="{{ key }}_font_family" class="form-control" style="padding:6px 6px;font-size:0.78rem;" data-sync="{{ key }}" data-prop="font_family">
+                {% for f in fonts %}
+                  <option value="{{ f }}"{% if fc.font_family == f %} selected{% endif %}>{{ f }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Size (pt)</label>
+              <input type="number" step="0.5" min="6" max="96" name="{{ key }}_font_size" value="{{ fc.font_size }}" class="form-control" style="padding:6px 8px;font-size:0.8rem;" data-sync="{{ key }}" data-prop="font_size">
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Align / Direction</label>
+              <select name="{{ key }}_align" class="form-control" style="padding:6px 6px;font-size:0.78rem;" data-sync="{{ key }}" data-prop="align">
+                <option value="left"{% if fc.align == 'left' %} selected{% endif %}>Left</option>
+                <option value="center"{% if fc.align == 'center' %} selected{% endif %}>Center</option>
+                <option value="right"{% if fc.align == 'right' %} selected{% endif %}>Right</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Color Picker</label>
+              <input type="color" name="{{ key }}_color" value="{{ fc.color }}" class="form-control" style="padding:2px;height:32px;" data-sync="{{ key }}" data-prop="color">
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Text Color (Hex)</label>
+              <input type="text" name="{{ key }}_color_hex" value="{{ fc.color }}" placeholder="#ffffff" maxlength="7" class="form-control" style="padding:6px 8px;font-size:0.78rem;font-family:monospace;" data-sync="{{ key }}" data-prop="color_hex">
+            </div>
+            <div class="form-group">
+              <label class="form-label" style="font-size:0.74rem;">Mask BG (opt)</label>
+              <input type="text" name="{{ key }}_mask_bg" value="{{ fc.mask_bg }}" placeholder="#161d27" class="form-control" style="padding:6px 8px;font-size:0.78rem;" data-sync="{{ key }}" data-prop="mask_bg">
+            </div>
+            <div class="form-group" style="justify-content:flex-end;">
+              <label style="font-size:0.76rem;display:flex;align-items:center;gap:6px;padding-bottom:6px;">
+                <input type="checkbox" name="{{ key }}_multiline" value="1"{% if fc.multiline %} checked{% endif %}> Multiline
+              </label>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+
+      <button type="submit" class="btn btn-primary btn-block">{{ icon('check-circle') }} Save Configuration &amp; Update Selected Certificates</button>
+    </section>
+  </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const form = document.getElementById("certConfigForm");
+  const stage = document.getElementById("certStage");
+  const badge = document.getElementById("activeFieldBadge");
+  if (!form || !stage) return;
+
+  const imgW = Number(form.dataset.width) || 2000;
+  const imgH = Number(form.dataset.height) || 1414;
+  let activeKey = "recipient_name";
+
+  const normalizeHex = (raw) => {
+    let v = (raw || "").trim();
+    if (v && !v.startsWith("#") && v.length === 6) v = "#" + v;
+    return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null;
+  };
+
+  const selectField = (key, label) => {
+    activeKey = key;
+    document.querySelectorAll("[data-field-card]").forEach((c) => {
+      c.classList.toggle("is-selected", c.dataset.fieldCard === key);
+    });
+    document.querySelectorAll("[data-marker]").forEach((m) => {
+      m.classList.toggle("is-selected", m.dataset.marker === key);
+    });
+    if (badge && label) badge.textContent = "Placing: " + label;
+  };
+
+  document.querySelectorAll("[data-select-field]").forEach((el) => {
+    el.addEventListener("click", () => selectField(el.dataset.selectField, el.dataset.label));
+  });
+
+  const applyFontPreview = (marker, fontFamily, fontSizePt) => {
+    const f = (fontFamily || "").toLowerCase();
+    marker.style.fontFamily = f.includes("times") ? "Georgia, serif" : (f.includes("courier") ? "monospace" : "inherit");
+    marker.style.fontWeight = f.includes("bold") ? "700" : "400";
+    marker.style.fontStyle = (f.includes("oblique") || f.includes("italic")) ? "italic" : "normal";
+    if (fontSizePt && stage.clientWidth) {
+      const scaled = Math.max(9, Math.min(28, (fontSizePt / 841.89) * stage.clientWidth));
+      marker.style.fontSize = scaled.toFixed(1) + "px";
+    }
+  };
+
+  const syncMarker = (key, sourceProp) => {
+    const marker = document.querySelector(`[data-marker="${key}"]`);
+    if (!marker) return;
+    const enabled = form.querySelector(`[name="${key}_enabled"]`).checked;
+    const x = Number(form.querySelector(`[name="${key}_x"]`).value) || 0;
+    const y = Number(form.querySelector(`[name="${key}_y"]`).value) || 0;
+    const colorPicker = form.querySelector(`[name="${key}_color"]`);
+    const colorHex = form.querySelector(`[name="${key}_color_hex"]`);
+    const alignEl = form.querySelector(`[name="${key}_align"]`);
+    const fontEl = form.querySelector(`[name="${key}_font_family"]`);
+    const sizeEl = form.querySelector(`[name="${key}_font_size"]`);
+    const maskBg = (form.querySelector(`[name="${key}_mask_bg"]`).value || "").trim();
+
+    let resolvedColor = colorPicker ? colorPicker.value : "#ffffff";
+    if (sourceProp === "color" && colorPicker && colorHex) {
+      colorHex.value = colorPicker.value.toLowerCase();
+      resolvedColor = colorPicker.value;
+    } else if (sourceProp === "color_hex" && colorHex && colorPicker) {
+      const parsed = normalizeHex(colorHex.value);
+      if (parsed) {
+        colorPicker.value = parsed;
+        resolvedColor = parsed;
+      }
+    }
+
+    const align = alignEl ? alignEl.value : "center";
+    const tx = align === "left" ? "0%" : (align === "right" ? "-100%" : "-50%");
+
+    marker.style.display = enabled ? "block" : "none";
+    marker.style.left = (x / imgW * 100) + "%";
+    marker.style.top = (y / imgH * 100) + "%";
+    marker.style.transform = `translate(${tx}, -50%)`;
+    marker.style.textAlign = align;
+    marker.style.color = resolvedColor;
+    marker.style.background = normalizeHex(maskBg) || "rgba(15,23,42,0.18)";
+    applyFontPreview(marker, fontEl ? fontEl.value : "", sizeEl ? Number(sizeEl.value) : 0);
+  };
+
+  form.querySelectorAll("[data-sync]").forEach((inp) => {
+    const handler = () => syncMarker(inp.dataset.sync, inp.dataset.prop || "");
+    inp.addEventListener("input", handler);
+    inp.addEventListener("change", handler);
+  });
+
+  // Sync font preview sizing on initial load
+  document.querySelectorAll("[data-marker]").forEach((m) => syncMarker(m.dataset.marker, ""));
+
+  stage.addEventListener("click", (e) => {
+    const rect = stage.getBoundingClientRect();
+    const px = Math.round(((e.clientX - rect.left) / rect.width) * imgW);
+    const py = Math.round(((e.clientY - rect.top) / rect.height) * imgH);
+    const xInput = form.querySelector(`[name="${activeKey}_x"]`);
+    const yInput = form.querySelector(`[name="${activeKey}_y"]`);
+    const enInput = form.querySelector(`[name="${activeKey}_enabled"]`);
+    if (xInput && yInput) {
+      xInput.value = Math.max(0, Math.min(imgW, px));
+      yInput.value = Math.max(0, Math.min(imgH, py));
+      if (enInput) enInput.checked = true;
+      syncMarker(activeKey, "");
+    }
+  });
+})();
+</script>
+{% endblock %}

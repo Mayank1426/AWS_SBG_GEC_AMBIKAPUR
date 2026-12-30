@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, event_card, page_hero %}
+
+{% block title %}Events – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Workshops & Sessions',
+  'Community Events',
+  'Discover hands-on AWS workshops, cloud study jams, hackathons, and technical talks hosted at ' ~ site.college_name ~ '.',
+  'Events'
+) }}
+
+<div class="container">
+  <div class="filter-bar">
+    <div class="filter-pills" role="navigation" aria-label="Filter events by status">
+      <a href="{{ url_for('events.list_events') }}" class="filter-pill{% if not status_filter %} is-active{% endif %}">All Events</a>
+      <a href="{{ url_for('events.list_events', status='upcoming') }}" class="filter-pill{% if status_filter == 'upcoming' %} is-active{% endif %}">Upcoming</a>
+      <a href="{{ url_for('events.list_events', status='ongoing') }}" class="filter-pill{% if status_filter == 'ongoing' %} is-active{% endif %}">Live Now</a>
+      <a href="{{ url_for('events.list_events', status='completed') }}" class="filter-pill{% if status_filter == 'completed' %} is-active{% endif %}">Past Events</a>
+      {% for cat in categories %}
+        <a href="{{ url_for('events.list_events', category=cat, status=status_filter) }}" class="filter-pill{% if category_filter == cat %} is-active{% endif %}">{{ cat }}</a>
+      {% endfor %}
+    </div>
+
+    {% if events %}
+      <div class="search-input-wrap">
+        {{ icon('search') }}
+        <input type="search" class="form-control" placeholder="Search events..." data-live-search="[data-search-item]" data-empty-target="#eventsSearchEmpty" aria-label="Search events">
+      </div>
+    {% endif %}
+  </div>
+
+  {% if events %}
+    <div class="grid-3">
+      {% for event in events %}
+        {{ event_card(event) }}
+      {% endfor %}
+    </div>
+    <div id="eventsSearchEmpty" style="display:none;margin-top:20px;">
+      {{ empty_state('No Matching Events', 'Try clearing your search or choosing a different status filter.', 'search') }}
+    </div>
+  {% else %}
+    {{ empty_state(
+      'No Events Scheduled Yet',
+      'We have not published any events in this view yet. Check back soon for upcoming AWS workshops and community meetups.',
+      'calendar',
+      'Join as Founding Member',
+      url_for('membership.join')
+    ) }}
+  {% endif %}
+</div>
+{% endblock %}

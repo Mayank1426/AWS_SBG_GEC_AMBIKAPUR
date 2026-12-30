@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import page_hero %}
+
+{% block title %}Contact – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Get In Touch',
+  'Contact Us',
+  'Have questions about workshops, Founding Member applications, collaborations, or certificates? Reach out to the AWS SBG team.',
+  'Contact'
+) }}
+
+<div class="container">
+  <div class="split-layout">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-purple">{{ icon('mail') }}</span>
+          <h2>Send a Message</h2>
+        </div>
+      </div>
+
+      <form method="post" action="{{ url_for('main.contact') }}" data-validate novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="c_name">Full Name <span class="req">*</span></label>
+            <input id="c_name" name="full_name" type="text" class="form-control" required minlength="2" value="{{ form_data.get('full_name', '') }}" placeholder="Your name">
+            <span class="form-error"></span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="c_email">Email Address <span class="req">*</span></label>
+            <input id="c_email" name="email" type="email" class="form-control" required value="{{ form_data.get('email', '') }}" placeholder="you@example.com">
+            <span class="form-error"></span>
+          </div>
+
+          <div class="form-group full">
+            <label class="form-label" for="c_subject">Subject <span class="req">*</span></label>
+            <input id="c_subject" name="subject" type="text" class="form-control" required minlength="3" value="{{ form_data.get('subject', '') }}" placeholder="How can we help?">
+            <span class="form-error"></span>
+          </div>
+
+          <div class="form-group full">
+            <label class="form-label" for="c_message">Message <span class="req">*</span></label>
+            <textarea id="c_message" name="message" class="form-control" rows="5" required minlength="10" placeholder="Write your message here...">{{ form_data.get('message', '') }}</textarea>
+            <span class="form-error"></span>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="margin-top:16px;">
+          Send Message {{ icon('arrow-right') }}
+        </button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Community Details</h2>
+      </div>
+
+      <div class="contact-item">
+        <span class="card-icon icon-purple">{{ icon('building') }}</span>
+        <div>
+          <h4>Campus Location</h4>
+          <p>{{ site.contact_location }}</p>
+        </div>
+      </div>
+
+      <div class="contact-item">
+        <span class="card-icon icon-blue">{{ icon('mail') }}</span>
+        <div>
+          <h4>Official Email{% if site.contact_phone %} &amp; Phone{% endif %}</h4>
+          <p>
+            {% if site.contact_email %}<a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a>{% else %}Will be published in website settings soon.{% endif %}
+            {% if site.contact_phone %}<br>{{ site.contact_phone }}{% endif %}
+          </p>
+        </div>
+      </div>
+
+      <div class="contact-item">
+        <span class="card-icon icon-amber">{{ icon('award') }}</span>
+        <div>
+          <h4>Certificate Help</h4>
+          <p>Verify existing IDs on the <a href="{{ url_for('certificates.portal') }}" style="color:var(--purple-600);font-weight:700;">Certificate Portal</a> or mention your Certificate ID in the form.</p>
+        </div>
+      </div>
+
+      <div class="contact-item">
+        <span class="card-icon icon-green">{{ icon('users') }}</span>
+        <div>
+          <h4>Want to Join?</h4>
+          <p>Submit your application on the <a href="{{ url_for('membership.join') }}" style="color:var(--purple-600);font-weight:700;">Founding Member page</a>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

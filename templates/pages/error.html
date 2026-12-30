@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}{{ code }} – {{ title }} | {{ site.site_name }}{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="card error-card">
+    <div class="error-code">{{ code }}</div>
+    <h1 style="font-size:1.5rem;margin-bottom:10px;">{{ title }}</h1>
+    <p style="color:var(--text-secondary);margin-bottom:24px;">{{ message }}</p>
+    <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+      <a href="{{ url_for('main.home') }}" class="btn btn-primary">Return Home {{ icon('arrow-right') }}</a>
+      <a href="{{ url_for('main.contact') }}" class="btn btn-outline">Contact Team</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

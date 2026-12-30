@@ -1,0 +1,197 @@
+{% from 'components/icons.html' import aws_logo, icon %}
+{% from 'admin/_macros.html' import admin_flash %}
+{% set ep = request.endpoint or '' %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Admin Panel{% endblock %} – {{ site.site_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="admin-body">
+  <div class="admin-shell">
+    <aside class="admin-sidebar" data-admin-sidebar aria-label="Admin navigation">
+      <div class="sidebar-brand">
+        {{ aws_logo('brand-logo-svg', light=true) }}
+        <span class="sidebar-brand-title">AWS SBG</span>
+        <span class="sidebar-brand-sub">{{ site.college_name }}</span>
+        <span class="sidebar-panel-pill">Admin Panel</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="{{ url_for('admin.dashboard') }}" class="sidebar-link{% if ep == 'admin.dashboard' %} is-active{% endif %}">
+          {{ icon('dashboard') }}<span>Dashboard</span>
+        </a>
+
+        <span class="sidebar-group-label">Content</span>
+        {% if has_permission(current_admin, 'manage_content') %}
+          <a href="{{ url_for('admin.website_content') }}" class="sidebar-link{% if ep == 'admin.website_content' %} is-active{% endif %}">
+            {{ icon('file-text') }}<span>Website Content</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_media') %}
+          <a href="{{ url_for('admin.media_manager') }}" class="sidebar-link{% if ep.startswith('admin.media') %} is-active{% endif %}">
+            {{ icon('image') }}<span>Media Manager</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_announcements') %}
+          <a href="{{ url_for('admin.announcements_list') }}" class="sidebar-link{% if ep.startswith('admin.announcements') %} is-active{% endif %}">
+            {{ icon('megaphone') }}<span>Announcements</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_resources') %}
+          <a href="{{ url_for('admin.resources_list') }}" class="sidebar-link{% if ep.startswith('admin.resources') %} is-active{% endif %}">
+            {{ icon('book') }}<span>Learning Resources</span>
+          </a>
+        {% endif %}
+
+        {% if has_permission(current_admin, 'manage_events') or has_permission(current_admin, 'manage_certificates') or has_permission(current_admin, 'manage_members') %}
+          <span class="sidebar-group-label">Community</span>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_events') %}
+          <a href="{{ url_for('admin.events_list') }}" class="sidebar-link{% if ep.startswith('admin.events') %} is-active{% endif %}">
+            {{ icon('calendar') }}<span>Events</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_certificates') %}
+          <a href="{{ url_for('admin.certificates_list') }}" class="sidebar-link{% if ep.startswith('admin.certificates') %} is-active{% endif %}">
+            {{ icon('award') }}<span>Certificates</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_members') %}
+          <a href="{{ url_for('admin.members_list') }}" class="sidebar-link{% if ep.startswith('admin.members') %} is-active{% endif %}">
+            {{ icon('users') }}<span>Members</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_applications') %}
+          <a href="{{ url_for('admin.applications_list') }}" class="sidebar-link{% if ep.startswith('admin.applications') %} is-active{% endif %}">
+            {{ icon('user-plus') }}<span>Applications</span>
+            {% if pending_apps_count and pending_apps_count > 0 %}
+              <span class="sidebar-badge">{{ pending_apps_count }}</span>
+            {% endif %}
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_team') %}
+          <a href="{{ url_for('admin.team_list') }}" class="sidebar-link{% if ep.startswith('admin.team') %} is-active{% endif %}">
+            {{ icon('users') }}<span>Team Management</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_leaderboard') %}
+          <a href="{{ url_for('admin.leaderboard_list') }}" class="sidebar-link{% if ep.startswith('admin.leaderboard') %} is-active{% endif %}">
+            {{ icon('trophy') }}<span>Leaderboard</span>
+          </a>
+        {% endif %}
+
+        {% if has_permission(current_admin, 'manage_admins') or has_permission(current_admin, 'manage_settings') or has_permission(current_admin, 'view_logs') or has_permission(current_admin, 'manage_backups') %}
+          <span class="sidebar-group-label">System</span>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_admins') %}
+          <a href="{{ url_for('admin.admins_list') }}" class="sidebar-link{% if ep.startswith('admin.admins') %} is-active{% endif %}">
+            {{ icon('shield') }}<span>Admin Management</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_settings') %}
+          <a href="{{ url_for('admin.settings_page') }}" class="sidebar-link{% if ep == 'admin.settings_page' %} is-active{% endif %}">
+            {{ icon('settings') }}<span>Settings</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'view_logs') %}
+          <a href="{{ url_for('admin.activity_logs') }}" class="sidebar-link{% if ep == 'admin.activity_logs' %} is-active{% endif %}">
+            {{ icon('activity') }}<span>Activity Logs</span>
+          </a>
+        {% endif %}
+        {% if has_permission(current_admin, 'manage_backups') %}
+          <a href="{{ url_for('admin.backup_page') }}" class="sidebar-link{% if ep.startswith('admin.backup') %} is-active{% endif %}">
+            {{ icon('database') }}<span>Backup &amp; Restore</span>
+          </a>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('admin.logout') }}" style="margin-top:8px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="sidebar-logout-btn">
+            {{ icon('log-out') }}<span>Logout</span>
+          </button>
+        </form>
+      </nav>
+
+      <div class="sidebar-footer">
+        {{ site.motto }}
+        <span>{{ site.site_name }}</span>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" data-sidebar-backdrop></div>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="topbar-left">
+          <button type="button" class="sidebar-toggle" data-sidebar-toggle aria-expanded="false" aria-label="Toggle sidebar">
+            {{ icon('menu') }}
+          </button>
+          <div class="topbar-title-wrap">
+            <div class="topbar-title">{% block page_title %}Admin Dashboard{% endblock %}</div>
+            <div class="topbar-subtitle">{{ site.site_name }} · {{ site.college_name }}</div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <a href="{{ url_for('main.home') }}" class="btn btn-outline btn-sm topbar-view-site" target="_blank" rel="noopener">
+            View Site {{ icon('external') }}
+          </a>
+
+          <div class="admin-profile" data-profile-menu>
+            <button type="button" class="profile-btn" data-profile-toggle aria-expanded="false">
+              <span class="profile-avatar">{{ (current_admin.full_name or 'A')[0] | upper }}</span>
+              <span class="profile-meta">
+                <span class="profile-name">{{ current_admin.full_name }}</span>
+                <span class="profile-role">{{ current_admin.role | role_label }}</span>
+              </span>
+              {{ icon('chevron-down') }}
+            </button>
+            <div class="profile-menu">
+              <div class="profile-menu-head">
+                <strong>{{ current_admin.full_name }}</strong>
+                <span>{{ current_admin.email }}</span>
+              </div>
+              <a href="{{ url_for('admin.dashboard') }}">{{ icon('dashboard') }} Dashboard</a>
+              <a href="{{ url_for('main.home') }}" target="_blank" rel="noopener">{{ icon('external') }} View Public Site</a>
+              <form method="post" action="{{ url_for('admin.logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">{{ icon('log-out') }} Logout</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="admin-content">
+        {{ admin_flash() }}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  {# Reusable Confirmation Modal for destructive actions #}
+  <div class="confirm-modal" data-confirm-modal role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="confirm-panel">
+      <h3 id="confirmTitle" data-confirm-title>Confirm Action</h3>
+      <p data-confirm-message>Are you sure?</p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-outline btn-sm" data-confirm-cancel>Cancel</button>
+        <button type="button" class="btn btn-danger btn-sm" data-confirm-ok>Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

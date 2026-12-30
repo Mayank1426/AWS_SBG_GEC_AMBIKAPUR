@@ -1,0 +1,392 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import admin_stat, empty_row %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import image_slot %}
+
+{% block title %}Certificates Management{% endblock %}
+{% block page_title %}Certificates Management{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Certificates &amp; Templates</h1>
+    <p>Upload original Canva templates, calibrate exact field coordinates, and generate individual or bulk PDF certificates.</p>
+  </div>
+  <div class="admin-actions-row">
+    <a href="{{ url_for('admin.certificate_generate') }}" class="btn btn-primary btn-sm">{{ icon('plus') }} Generate Certificate</a>
+    <a href="{{ url_for('admin.certificate_bulk') }}" class="btn btn-outline btn-sm">{{ icon('upload') }} Upload CSV / Excel &amp; Bulk Generate</a>
+  </div>
+</div>
+
+<section class="admin-stats-grid">
+  {{ admin_stat(stats.total, 'Total Records', 'award', 'purple') }}
+  {{ admin_stat(stats.issued, 'Issued PDFs', 'check-circle', 'green') }}
+  {{ admin_stat(stats.templates, 'Active Templates', 'image', 'blue') }}
+  {{ admin_stat(stats.revoked, 'Revoked', 'x-circle', 'pink') }}
+</section>
+
+{# ---------- Issued Certificate Records ---------- #}
+<section class="card">
+  <div class="card-head">
+    <h2>Certificate Records</h2>
+  </div>
+  <form method="get" action="{{ url_for('admin.certificates_list') }}" class="filter-bar">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;">
+      <input name="q" class="form-control" value="{{ q }}" placeholder="Search Certificate ID, Member ID, name, email..." style="max-width:300px;">
+      <select name="category" class="form-control" style="max-width:210px;">
+        <option value="">All Categories</option>
+        {% for key, label in categories %}
+          <option value="{{ key }}"{% if category == key %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <select name="status" class="form-control" style="max-width:170px;">
+        <option value="">All Statuses</option>
+        <option value="issued"{% if status == 'issued' %} selected{% endif %}>Issued</option>
+        <option value="revoked"{% if status == 'revoked' %} selected{% endif %}>Revoked</option>
+        <option value="pending_generation"{% if status == 'pending_generation' %} selected{% endif %}>Pending</option>
+      </select>
+      <select name="sort" class="form-control" style="max-width:150px;">
+        <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest First</option>
+        <option value="oldest"{% if sort == 'oldest' %} selected{% endif %}>Oldest First</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+    </div>
+  </form>
+
+  <form method="post" action="{{ url_for('admin.certificates_bulk_delete') }}" id="certBulkForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if certificates %}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;font-weight:700;cursor:pointer;">
+            <input type="checkbox" id="selectAllCerts"> Select All
+          </label>
+          <span class="badge badge-purple" id="certSelectedBadge">0 selected</span>
+        </div>
+        <button type="submit" class="btn btn-danger btn-xs"
+                onclick="return confirmBulkDeleteCerts();">
+          {{ icon('trash') }} Delete Selected
+        </button>
+      </div>
+    {% endif %}
+
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th style="width:40px;">Pick</th>
+            <th>Certificate ID</th>
+            <th>Recipient &amp; Member ID</th>
+            <th>Category</th>
+            <th>Template</th>
+            <th>Issue Date</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if certificates %}
+            {% for c in certificates %}
+              <tr>
+                <td><input type="checkbox" name="cert_ids" value="{{ c.id }}" data-cert-cb></td>
+                <td><strong>{{ c.certificate_id }}</strong></td>
+                <td>
+                  <strong>{{ c.recipient_name }}</strong>
+                  <div style="font-size:0.74rem;color:var(--text-muted);">
+                    {% if c.display_member_code %}<span class="badge badge-purple" style="margin-right:4px;">{{ c.display_member_code }}</span>{% endif %}
+                    {{ c.recipient_email }}
+                  </div>
+                </td>
+                <td>{{ category_labels.get(c.certificate_type, c.certificate_type | replace('_', ' ') | title) }}</td>
+                <td>{{ c.template_name or c.template_key }}</td>
+                <td style="white-space:nowrap;">{{ c.issue_date | fmt_date }}</td>
+                <td>
+                  <span class="badge {% if c.status == 'issued' %}badge-green{% elif c.status == 'revoked' %}badge-red{% else %}badge-amber{% endif %}">
+                    {{ c.status | replace('_', ' ') | title }}
+                  </span>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    {% if c.pdf_path %}
+                      <a href="{{ url_for('admin.certificates_view', cert_id=c.id) }}" class="btn btn-outline btn-xs" target="_blank" rel="noopener">{{ icon('eye') }} View</a>
+                      <a href="{{ url_for('admin.certificates_download', cert_id=c.id) }}" class="btn btn-outline btn-xs">{{ icon('download') }} PDF</a>
+                    {% endif %}
+                    <button type="button" class="btn btn-outline btn-xs"
+                            data-edit-cert
+                            data-action="{{ url_for('admin.certificates_edit', cert_id=c.id) }}"
+                            data-view-url="{{ url_for('admin.certificates_view', cert_id=c.id) if c.pdf_path else '' }}"
+                            data-code="{{ c.certificate_id }}"
+                            data-name="{{ c.recipient_name }}"
+                            data-email="{{ c.recipient_email or '' }}"
+                            data-title="{{ c.title or '' }}"
+                            data-date="{{ c.issue_date or '' }}"
+                            data-ax="{{ c.adj_x }}"
+                            data-ay="{{ c.adj_y }}"
+                            data-asize="{{ c.adj_size }}"
+                            data-afont="{{ c.adj_font }}"
+                            data-acolor="{{ c.adj_color }}"
+                            data-aalign="{{ c.adj_align }}"
+                            data-awidth="{{ c.adj_max_width }}">
+                      {{ icon('edit') }} Adjust
+                    </button>
+                    {% if c.status != 'revoked' %}
+                      <button type="button" class="btn btn-outline btn-xs"
+                              data-cert-action="{{ url_for('admin.certificates_revoke', cert_id=c.id) }}"
+                              data-msg="Revoke certificate {{ c.certificate_id }} for {{ c.recipient_name }}?">
+                        Revoke
+                      </button>
+                    {% endif %}
+                    <button type="button" class="btn btn-danger btn-xs"
+                            data-cert-action="{{ url_for('admin.certificates_delete', cert_id=c.id) }}"
+                            data-msg="Delete certificate {{ c.certificate_id }} and its PDF permanently?">
+                      {{ icon('trash') }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {{ empty_row(8, 'No certificates issued yet. Configure your template below, then click "Generate Certificate".') }}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</section>
+
+{# Reusable Certificate Edit & Text Adjustment Modal #}
+<div class="confirm-modal" id="certEditModal" role="dialog" aria-modal="true" aria-labelledby="certEditTitle">
+  <div class="confirm-panel" style="max-width:580px;max-height:92vh;overflow-y:auto;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <h3 id="certEditTitle" style="margin:0;">Edit &amp; Adjust Text</h3>
+      <a href="#" id="ce_view_link" target="_blank" rel="noopener" class="btn btn-outline btn-xs">{{ icon('eye') }} View PDF</a>
+    </div>
+    <form method="post" id="certEditForm" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="form-group full"><label class="form-label">Recipient Name <span class="req">*</span></label><input name="recipient_name" id="ce_name" class="form-control" required></div>
+        <div class="form-group full"><label class="form-label">Recipient Email</label><input name="recipient_email" id="ce_email" type="email" class="form-control"></div>
+        <div class="form-group"><label class="form-label">Title</label><input name="title" id="ce_title" class="form-control"></div>
+        <div class="form-group"><label class="form-label">Issue Date</label><input name="issue_date" id="ce_date" type="date" class="form-control"></div>
+      </div>
+
+      <div style="margin-top:14px;padding:12px;border-radius:12px;background:var(--bg-lavender-soft);border:1px solid var(--border);">
+        <strong style="font-size:0.82rem;color:var(--navy-900);display:block;margin-bottom:8px;">Name Text Adjustment (px / pt)</strong>
+        <div class="cert-mini-grid" style="margin-top:0;">
+          <div class="form-group"><label class="form-label" style="font-size:0.72rem;">X Position (px)</label><input type="number" name="adj_x" id="ce_ax" class="form-control" style="padding:6px 8px;font-size:0.8rem;"></div>
+          <div class="form-group"><label class="form-label" style="font-size:0.72rem;">Y Position (px)</label><input type="number" name="adj_y" id="ce_ay" class="form-control" style="padding:6px 8px;font-size:0.8rem;"></div>
+          <div class="form-group"><label class="form-label" style="font-size:0.72rem;">Max Width (px)</label><input type="number" name="adj_max_width" id="ce_awidth" class="form-control" style="padding:6px 8px;font-size:0.8rem;"></div>
+          <div class="form-group"><label class="form-label" style="font-size:0.72rem;">Font Size (pt)</label><input type="number" step="0.5" min="6" max="96" name="adj_size" id="ce_asize" class="form-control" style="padding:6px 8px;font-size:0.8rem;"></div>
+          <div class="form-group">
+            <label class="form-label" style="font-size:0.72rem;">Font</label>
+            <select name="adj_font" id="ce_afont" class="form-control" style="padding:6px 6px;font-size:0.76rem;">
+              {% for f in fonts %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="font-size:0.72rem;">Align / Direction</label>
+            <select name="adj_align" id="ce_aalign" class="form-control" style="padding:6px 6px;font-size:0.78rem;">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label" style="font-size:0.72rem;">Color Picker</label><input type="color" name="adj_color" id="ce_acolor" class="form-control" style="padding:2px;height:32px;"></div>
+          <div class="form-group"><label class="form-label" style="font-size:0.72rem;">Text Color (Hex)</label><input type="text" name="adj_color_hex" id="ce_acolor_hex" placeholder="#ffffff" maxlength="7" class="form-control" style="padding:6px 8px;font-size:0.78rem;font-family:monospace;"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+        <label class="toggle-item"><input type="checkbox" name="regenerate_pdf" value="1" checked><span>Regenerate PDF with updated text &amp; position (keeps same ID)</span></label>
+        <label class="toggle-item"><input type="checkbox" name="save_to_template" value="1"><span>Also save as template default &amp; update ALL issued certificates in this category</span></label>
+      </div>
+
+      <div class="confirm-actions" style="margin-top:18px;">
+        <button type="button" class="btn btn-outline btn-sm" id="ce_cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm">Save &amp; Regenerate</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<form method="post" id="certSingleActionForm" action="" style="display:none;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+
+{# ---------- Template Upload & Management ---------- #}
+<section class="admin-split">
+  <div class="card">
+    <div class="card-head"><h2>Upload Certificate Template</h2></div>
+    <p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:14px;">
+      Upload your original Canva design exported as a high-resolution <strong>PNG or JPG/JPEG</strong>. The background image is never redesigned or modified.
+    </p>
+    <form method="post" action="{{ url_for('admin.certificate_template_upload') }}" enctype="multipart/form-data" data-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="tpl_name">Template Name <span class="req">*</span></label>
+          <input id="tpl_name" name="name" class="form-control" required placeholder="e.g. Founding Member 2026">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="tpl_key">Unique Key</label>
+          <input id="tpl_key" name="template_key" class="form-control" placeholder="e.g. fm-canva-2026">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="tpl_cat">Category</label>
+          <select id="tpl_cat" name="category" class="form-control">
+            {% for key, label in categories %}
+              <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="tpl_file">Original Design (PNG/JPG) <span class="req">*</span></label>
+          <input id="tpl_file" name="template_file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" class="form-control" required data-preview-target="#tplPreviewImg">
+          <img id="tplPreviewImg" class="upload-preview" alt="Template preview">
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="tpl_desc">Description / Notes</label>
+          <input id="tpl_desc" name="description" class="form-control" placeholder="Optional notes about this template">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ icon('upload') }} Upload &amp; Configure</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Uploaded Templates ({{ templates | length }})</h2></div>
+    {% if templates %}
+      <div class="cert-tpl-grid">
+        {% for tpl in templates %}
+          <article class="card cert-tpl-card">
+            {{ image_slot(tpl.file_path, tpl.name, tpl.name, 'image', 'ratio-16x9') }}
+            <div class="cert-tpl-body">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                <span class="badge badge-purple">{{ category_labels.get(tpl.category, tpl.category) }}</span>
+                <span class="badge {% if tpl.is_active %}badge-green{% else %}badge-slate{% endif %}">{{ 'Active' if tpl.is_active else 'Inactive' }}</span>
+              </div>
+              <h3 style="font-size:0.96rem;">{{ tpl.name }}</h3>
+              <div style="font-size:0.75rem;color:var(--text-muted);">
+                {% if tpl.width_px and tpl.height_px %}{{ tpl.width_px }} × {{ tpl.height_px }} px · {% endif %}
+                Used by {{ tpl.usage_count }} cert(s)
+              </div>
+
+              <div class="row-actions" style="margin-top:auto;padding-top:6px;">
+                <a href="{{ url_for('admin.certificate_template_configure', tpl_id=tpl.id) }}" class="btn btn-primary btn-xs">{{ icon('settings') }} Configure Fields</a>
+                <a href="{{ url_for('admin.certificate_template_preview_pdf', tpl_id=tpl.id) }}" class="btn btn-outline btn-xs" target="_blank">Preview PDF</a>
+                <form method="post" action="{{ url_for('admin.certificate_template_toggle', tpl_id=tpl.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-outline btn-xs">{{ 'Deactivate' if tpl.is_active else 'Activate' }}</button>
+                </form>
+                {% if tpl.usage_count == 0 %}
+                  <form method="post" action="{{ url_for('admin.certificate_template_delete', tpl_id=tpl.id) }}"
+                        data-confirm="Delete unused template '{{ tpl.name }}'?" data-confirm-title="Delete Template" data-confirm-btn="Delete">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
+                  </form>
+                {% endif %}
+              </div>
+
+              <details style="margin-top:4px;">
+                <summary style="cursor:pointer;font-size:0.75rem;font-weight:700;color:var(--purple-600);">Edit Metadata</summary>
+                <form method="post" action="{{ url_for('admin.certificate_template_edit', tpl_id=tpl.id) }}" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input name="name" class="form-control" value="{{ tpl.name }}" required>
+                  <select name="category" class="form-control">
+                    {% for key, label in categories %}
+                      <option value="{{ key }}"{% if tpl.category == key %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  <input name="description" class="form-control" value="{{ tpl.description or '' }}" placeholder="Description">
+                  <button type="submit" class="btn btn-outline btn-xs">Save Info</button>
+                </form>
+              </details>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="color:var(--text-muted);font-size:0.86rem;">No templates uploaded yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const selectAll = document.getElementById("selectAllCerts");
+  const badge = document.getElementById("certSelectedBadge");
+  const boxes = Array.from(document.querySelectorAll("[data-cert-cb]"));
+  const update = () => {
+    const cnt = boxes.filter((b) => b.checked).length;
+    if (badge) badge.textContent = cnt + " selected";
+    if (selectAll && boxes.length) selectAll.checked = cnt === boxes.length;
+  };
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      boxes.forEach((b) => { b.checked = selectAll.checked; });
+      update();
+    });
+  }
+  boxes.forEach((b) => b.addEventListener("change", update));
+  update();
+
+  window.confirmBulkDeleteCerts = () => {
+    const cnt = boxes.filter((b) => b.checked).length;
+    if (!cnt) { alert("Please select at least one certificate to delete."); return false; }
+    return confirm(`Delete ${cnt} selected certificate(s) and their PDF files permanently?`);
+  };
+
+  const singleForm = document.getElementById("certSingleActionForm");
+  document.querySelectorAll("[data-cert-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!confirm(btn.dataset.msg || "Are you sure?")) return;
+      singleForm.action = btn.dataset.certAction;
+      singleForm.submit();
+    });
+  });
+
+  const modal = document.getElementById("certEditModal");
+  const eForm = document.getElementById("certEditForm");
+  const closeModal = () => modal.classList.remove("is-open");
+  document.querySelectorAll("[data-edit-cert]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      eForm.action = btn.dataset.action;
+      document.getElementById("certEditTitle").textContent = "Adjust " + (btn.dataset.code || "Certificate");
+      document.getElementById("ce_name").value = btn.dataset.name || "";
+      document.getElementById("ce_email").value = btn.dataset.email || "";
+      document.getElementById("ce_title").value = btn.dataset.title || "";
+      document.getElementById("ce_date").value = btn.dataset.date || "";
+      document.getElementById("ce_ax").value = btn.dataset.ax || "";
+      document.getElementById("ce_ay").value = btn.dataset.ay || "";
+      document.getElementById("ce_awidth").value = btn.dataset.awidth || "";
+      document.getElementById("ce_asize").value = btn.dataset.asize || "";
+      document.getElementById("ce_afont").value = btn.dataset.afont || "Helvetica-Bold";
+      document.getElementById("ce_aalign").value = btn.dataset.aalign || "center";
+      const colorVal = (btn.dataset.acolor || "#ffffff").toLowerCase();
+      document.getElementById("ce_acolor").value = /^#[0-9a-f]{6}$/.test(colorVal) ? colorVal : "#ffffff";
+      document.getElementById("ce_acolor_hex").value = colorVal;
+      const vlink = document.getElementById("ce_view_link");
+      if (vlink) {
+        if (btn.dataset.viewUrl) { vlink.href = btn.dataset.viewUrl; vlink.style.display = "inline-flex"; }
+        else { vlink.style.display = "none"; }
+      }
+      modal.classList.add("is-open");
+    });
+  });
+  const ceColor = document.getElementById("ce_acolor");
+  const ceColorHex = document.getElementById("ce_acolor_hex");
+  ceColor?.addEventListener("input", () => {
+    if (ceColorHex) ceColorHex.value = ceColor.value.toLowerCase();
+  });
+  ceColorHex?.addEventListener("input", () => {
+    let v = (ceColorHex.value || "").trim();
+    if (v && !v.startsWith("#") && v.length === 6) v = "#" + v;
+    if (/^#[0-9a-fA-F]{6}$/.test(v) && ceColor) ceColor.value = v.toLowerCase();
+  });
+  document.getElementById("ce_cancel")?.addEventListener("click", closeModal);
+  modal?.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+})();
+</script>
+{% endblock %}

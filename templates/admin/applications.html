@@ -1,0 +1,163 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Founding Member Applications{% endblock %}
+{% block page_title %}Founding Member Applications{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Founding Member Applications</h1>
+    <p>Review applications, inspect duplicate hints, and approve or reject cleanly with transactional Member ID assignment.</p>
+  </div>
+</div>
+
+<div class="filter-bar" style="margin-bottom:0;">
+  <div class="filter-pills">
+    <a href="{{ url_for('admin.applications_list') }}" class="filter-pill{% if not status %} is-active{% endif %}">All ({{ counts.all }})</a>
+    <a href="{{ url_for('admin.applications_list', status='pending', branch=branch, sort=sort) }}" class="filter-pill{% if status == 'pending' %} is-active{% endif %}">Pending ({{ counts.pending }})</a>
+    <a href="{{ url_for('admin.applications_list', status='approved', branch=branch, sort=sort) }}" class="filter-pill{% if status == 'approved' %} is-active{% endif %}">Approved ({{ counts.approved }})</a>
+    <a href="{{ url_for('admin.applications_list', status='rejected', branch=branch, sort=sort) }}" class="filter-pill{% if status == 'rejected' %} is-active{% endif %}">Rejected ({{ counts.rejected }})</a>
+  </div>
+</div>
+
+<section class="card">
+  <form method="get" class="filter-bar">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;">
+      <input name="q" class="form-control" value="{{ q }}" placeholder="Search name, email, enrollment no., App ID..." style="max-width:300px;">
+      <select name="branch" class="form-control" style="max-width:220px;">
+        <option value="">All Branches</option>
+        {% for b in branches %}
+          <option value="{{ b }}"{% if branch == b %} selected{% endif %}>{{ b }}</option>
+        {% endfor %}
+      </select>
+      <select name="sort" class="form-control" style="max-width:170px;">
+        <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest First</option>
+        <option value="oldest"{% if sort == 'oldest' %} selected{% endif %}>Oldest First</option>
+        <option value="pending_first"{% if sort == 'pending_first' %} selected{% endif %}>Pending First</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+      {% if q or branch or status %}
+        <a href="{{ url_for('admin.applications_list') }}" class="btn btn-outline btn-sm">Reset</a>
+      {% endif %}
+    </div>
+    <span style="font-size:0.8rem;color:var(--text-muted);font-weight:600;">{{ total_filtered }} result(s)</span>
+  </form>
+
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Application ID</th>
+          <th>Applicant &amp; Emails</th>
+          <th>Branch / Year</th>
+          <th>Status</th>
+          <th>Submitted / Reviewed</th>
+          <th>Review Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if applications %}
+          {% for a in applications %}
+            <tr>
+              <td>
+                <strong>{{ a.application_code or ('#' ~ a.id) }}</strong>
+                <div style="font-size:0.74rem;color:var(--text-muted);">{{ a.student_id or '—' }}</div>
+                {% if a.member_code %}
+                  <span class="badge badge-purple" style="margin-top:4px;">{{ a.member_code }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <strong>{{ a.full_name }}</strong>
+                <div style="font-size:0.74rem;color:var(--text-muted);">{{ a.email }}</div>
+                {% if a.personal_email %}
+                  <div style="font-size:0.72rem;color:var(--text-muted);">Personal: {{ a.personal_email }}</div>
+                {% endif %}
+                {% if a.duplicate_hints %}
+                  <div style="margin-top:5px;">
+                    {% for hint in a.duplicate_hints %}
+                      <span class="badge badge-amber" style="margin-bottom:3px;">{{ hint }}</span>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+                <details style="margin-top:5px;">
+                  <summary style="cursor:pointer;font-size:0.75rem;color:var(--purple-600);font-weight:700;">View Full Details</summary>
+                  <div style="margin-top:6px;padding:10px;border-radius:8px;background:var(--bg-lavender-soft);font-size:0.78rem;line-height:1.5;">
+                    <p><strong>Contact:</strong> {{ a.phone or '—' }}</p>
+                    <p><strong>Enrollment No.:</strong> {{ a.student_id or '—' }}</p>
+                    <p><strong>Experience:</strong> {{ a.aws_experience | title }}</p>
+                    {% if a.motivation %}<p style="margin-top:4px;"><strong>Motivation:</strong> {{ a.motivation }}</p>{% endif %}
+                    {% if a.reviewed_by %}<p style="margin-top:4px;"><strong>Reviewed By:</strong> {{ a.reviewed_by }}</p>{% endif %}
+                    {% if a.review_notes %}<p style="margin-top:2px;"><strong>Admin Note:</strong> {{ a.review_notes }}</p>{% endif %}
+                  </div>
+                </details>
+              </td>
+              <td>{{ a.branch | branch_short }}<div style="font-size:0.74rem;color:var(--text-muted);">{{ a.year_of_study }}</div></td>
+              <td>
+                <span class="badge {% if a.status == 'approved' %}badge-green{% elif a.status == 'rejected' %}badge-red{% else %}badge-amber{% endif %}">
+                  {{ a.status | title }}
+                </span>
+              </td>
+              <td style="white-space:nowrap;font-size:0.78rem;">
+                <div>Sub: {{ a.created_at | fmt_date('%d %b %Y') }}</div>
+                {% if a.reviewed_at %}
+                  <div style="color:var(--text-muted);">Rev: {{ a.reviewed_at | fmt_date('%d %b %Y') }}</div>
+                {% endif %}
+              </td>
+              <td style="min-width:225px;">
+                <form method="post" action="{{ url_for('admin.applications_decide', app_id=a.id) }}"
+                      style="display:flex;flex-direction:column;gap:6px;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input name="review_notes" class="form-control" style="padding:6px 9px;font-size:0.78rem;"
+                         value="{{ a.review_notes or '' }}" placeholder="Optional admin note...">
+                  <div class="row-actions">
+                    {% if a.status != 'approved' %}
+                      <button type="submit" name="decision" value="approved" class="btn btn-success-soft btn-xs"
+                              onclick="return confirm('Approve application for {{ a.full_name | e }} and assign a Founding Member ID?');">
+                        {{ icon('check-circle') }} Approve
+                      </button>
+                    {% endif %}
+                    {% if a.status != 'rejected' %}
+                      <button type="submit" name="decision" value="rejected" class="btn btn-danger btn-xs"
+                              onclick="return confirm('Reject application for {{ a.full_name | e }}? The record will be preserved.');">
+                        {{ icon('x-circle') }} Reject
+                      </button>
+                    {% endif %}
+                    {% if a.member_id %}
+                      <a href="{{ url_for('admin.members_list', member_id=a.member_id) }}" class="btn btn-outline btn-xs">Member</a>
+                      {% if a.member_type == 'founding' and a.member_status == 'active' %}
+                        {% if a.fm_cert_id %}
+                          <a href="{{ url_for('admin.certificates_view', cert_id=a.fm_cert_id) }}" class="btn btn-outline btn-xs" target="_blank" rel="noopener">{{ icon('eye') }} View Cert</a>
+                          <a href="{{ url_for('admin.certificates_download', cert_id=a.fm_cert_id) }}" class="btn btn-outline btn-xs">{{ icon('download') }} PDF</a>
+                        {% else %}
+                          <a href="{{ url_for('admin.certificate_generate', category='founding_member', member_id=a.member_id) }}" class="btn btn-primary btn-xs">{{ icon('award') }} Generate Certificate</a>
+                        {% endif %}
+                      {% endif %}
+                    {% endif %}
+                  </div>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(6, 'No Founding Member applications found in this view.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if total_pages > 1 %}
+    <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;">
+      {% if page > 1 %}
+        <a class="btn btn-outline btn-xs" href="{{ url_for('admin.applications_list', status=status, branch=branch, q=q, sort=sort, page=page-1) }}">Previous</a>
+      {% endif %}
+      <span style="font-size:0.82rem;font-weight:700;color:var(--text-secondary);">Page {{ page }} of {{ total_pages }}</span>
+      {% if page < total_pages %}
+        <a class="btn btn-outline btn-xs" href="{{ url_for('admin.applications_list', status=status, branch=branch, q=q, sort=sort, page=page+1) }}">Next</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

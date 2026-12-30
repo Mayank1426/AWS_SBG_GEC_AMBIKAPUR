@@ -1,0 +1,211 @@
+"""Flask application factory for AWS Student Builder Group - GEC Ambikapur."""
+
+import getpass
+import os
+from datetime import datetime
+
+import click
+from flask import Flask, g, jsonify, render_template, request
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from config import Config
+from db import close_db, execute_db, init_db, query_one
+from routes import register_blueprints
+from routes.helpers import (
+    branch_short,
+    format_display_date,
+    get_site_settings,
+    is_valid_email,
+    normalize_static_path,
+    static_asset_exists,
+)
+from security import (
+    USERNAME_RE,
+    apply_security_headers,
+    generate_csrf_token,
+    get_role_label,
+    has_permission,
+    hash_password,
+    load_current_admin,
+    validate_csrf_request,
+    validate_password_strength,
+)
+
+
+def _register_cli_commands(app: Flask) -> None:
+    """Register secure interactive / env-driven CLI setup commands."""
+
+    @app.cli.command("create-superadmin")
+    def create_superadmin_command():
+        """Create the initial Super Admin account securely (no hardcoded password)."""
+        existing_super = query_one(
+            "SELECT id, username, email FROM admins WHERE role = 'super_admin' LIMIT 1"
+        )
+        if existing_super:
+            click.echo(
+                f"A Super Admin account already exists ({existing_super['username']}). "
+                "Duplicate Super Admin creation is blocked."
+            )
+            raise SystemExit(1)
+
+        username = (os.environ.get("ADMIN_USERNAME") or "").strip() or click.prompt("Username").strip()
+        email = (os.environ.get("ADMIN_EMAIL") or "").strip().lower() or click.prompt("Email").strip().lower()
+        full_name = (os.environ.get("ADMIN_FULL_NAME") or "").strip() or click.prompt("Full name").strip()
+
+        password = os.environ.get("ADMIN_PASSWORD") or ""
+        if not password:
+            password = getpass.getpass("Password (hidden): ")
+            confirm = getpass.getpass("Confirm password: ")
+            if password != confirm:
+                click.echo("Error: Passwords do not match.", err=True)
+                raise SystemExit(1)
+
+        if not USERNAME_RE.match(username):
+            click.echo("Error: Username must be 3-40 chars (letters, numbers, ., _, -).", err=True)
+            raise SystemExit(1)
+        if not is_valid_email(email):
+            click.echo("Error: Please provide a valid email address.", err=True)
+            raise SystemExit(1)
+        if len(full_name) < 2:
+            click.echo("Error: Full name must be at least 2 characters.", err=True)
+            raise SystemExit(1)
+        pw_error = validate_password_strength(password)
+        if pw_error:
+            click.echo(f"Error: {pw_error}", err=True)
+            raise SystemExit(1)
+
+        conflict = query_one(
+            "SELECT id FROM admins WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)",
+            (username, email),
+        )
+        if conflict:
+            click.echo("Error: An admin with that username or email already exists.", err=True)
+            raise SystemExit(1)
+
+        admin_id = execute_db(
+            """
+            INSERT INTO admins (username, email, password_hash, full_name, role, is_active)
+            VALUES (?, ?, ?, ?, 'super_admin', 1)
+            """,
+            (username, email, hash_password(password), full_name),
+        )
+        click.echo(f"Super Admin created successfully (id={admin_id}, username={username}).")
+
+
+def create_app(config_class: type[Config] = Config) -> Flask:
+    app = Flask(__name__)
+    app.config.from_object(config_class)
+
+    # Trust reverse-proxy headers (Render / Nginx) when explicitly enabled.
+    if os.environ.get("TRUST_PROXY", "0") == "1":
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
+    # Database lifecycle & idempotent initialization
+    app.teardown_appcontext(close_db)
+    init_db(app)
+
+    # Lightweight health check for Render and uptime keep-awake pings (bypass maintenance mode).
+    @app.route("/health")
+    def health_check():
+        return jsonify({"status": "ok"}), 200
+
+    # Request security & maintenance lifecycle hooks
+    @app.before_request
+    def security_before_request():
+        if request.path == "/health":
+            return None
+        load_current_admin()
+        validate_csrf_request()
+        # Safe maintenance mode: never blocks /admin/*, /static/*, or signed-in admins.
+        if (
+            not request.path.startswith(("/admin", "/static"))
+            and g.get("current_admin") is None
+        ):
+            site_cfg = get_site_settings()
+            if site_cfg.get("maintenance_mode", "0") == "1":
+                return (
+                    render_template(
+                        "pages/error.html",
+                        code=503,
+                        title="Under Maintenance",
+                        message=site_cfg.get("maintenance_message")
+                        or "We are updating the website. Please check back shortly.",
+                    ),
+                    503,
+                )
+
+    @app.after_request
+    def security_after_request(response):
+        return apply_security_headers(response)
+
+    # Register modular blueprints & CLI commands
+    register_blueprints(app)
+    _register_cli_commands(app)
+
+    # Shared Jinja2 filters
+    app.jinja_env.filters["fmt_date"] = format_display_date
+    app.jinja_env.filters["asset_exists"] = static_asset_exists
+    app.jinja_env.filters["asset_path"] = normalize_static_path
+    app.jinja_env.filters["branch_short"] = branch_short
+    app.jinja_env.filters["role_label"] = get_role_label
+
+    # Global template context (single source of truth for branding, CSRF & current admin)
+    @app.context_processor
+    def inject_globals():
+        return {
+            "site": get_site_settings(),
+            "current_year": datetime.now().year,
+            "csrf_token": generate_csrf_token,
+            "current_admin": g.get("current_admin"),
+            "has_permission": has_permission,
+        }
+
+    # Clean error pages reusing base template
+    @app.errorhandler(403)
+    def forbidden(err):
+        return (
+            render_template(
+                "pages/error.html",
+                code=403,
+                title="Access Denied",
+                message=getattr(err, "description", None)
+                or "You do not have permission to access this resource.",
+            ),
+            403,
+        )
+
+    @app.errorhandler(404)
+    def not_found(_err):
+        return (
+            render_template(
+                "pages/error.html",
+                code=404,
+                title="Page Not Found",
+                message="The page you're looking for doesn't exist or may have moved.",
+            ),
+            404,
+        )
+
+    @app.errorhandler(500)
+    def server_error(_err):
+        return (
+            render_template(
+                "pages/error.html",
+                code=500,
+                title="Something Went Wrong",
+                message="We ran into an unexpected server error. Please try again in a moment.",
+            ),
+            500,
+        )
+
+    return app
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(
+        debug=os.environ.get("FLASK_DEBUG", "1") == "1",
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "5000")),
+    )

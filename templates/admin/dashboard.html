@@ -1,0 +1,237 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'admin/_macros.html' import admin_stat, empty_row %}
+
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Welcome back, {{ current_admin.full_name }}!</h1>
+    <p>Live overview of {{ site.site_name }} – {{ site.college_name }} driven directly from SQLite.</p>
+  </div>
+  <div class="admin-actions-row">
+    <span class="badge badge-purple">{{ current_admin.role | role_label }}</span>
+    {% if has_permission(current_admin, 'manage_events') %}
+      <a href="{{ url_for('admin.events_list') }}" class="btn btn-primary btn-sm">{{ icon('plus') }} Add Event</a>
+    {% endif %}
+  </div>
+</div>
+
+{# Live Database Statistics #}
+<section class="admin-stats-grid" aria-label="Database statistics">
+  {{ admin_stat(stats.total_members, 'Total Members', 'users', 'purple') }}
+  {{ admin_stat(stats.founding_members, 'Founding Members', 'shield-check', 'blue') }}
+  {{ admin_stat(stats.pending_apps, 'Pending Applications', 'user-plus', 'amber') }}
+  {{ admin_stat(stats.total_events, 'Total Events', 'calendar', 'purple') }}
+  {{ admin_stat(stats.upcoming_events, 'Upcoming Events', 'clock', 'green') }}
+  {{ admin_stat(stats.issued_certs, 'Certificates Issued', 'award', 'green') }}
+  {{ admin_stat(stats.total_announcements, 'Announcements', 'megaphone', 'pink') }}
+  {{ admin_stat(stats.total_resources, 'Learning Resources', 'book', 'blue') }}
+</section>
+
+<div class="admin-split">
+  {# Quick Actions #}
+  <section class="card">
+    <div class="card-head">
+      <div class="card-title-group">
+        <span class="card-icon icon-amber">{{ icon('bolt') }}</span>
+        <h2>Quick Actions</h2>
+      </div>
+    </div>
+    <div class="admin-quick-grid">
+      {% if has_permission(current_admin, 'manage_events') %}
+        <a href="{{ url_for('admin.events_list') }}" class="admin-quick-tile qt-lavender">{{ icon('calendar') }}<span>Manage Events</span></a>
+      {% endif %}
+      {% if has_permission(current_admin, 'manage_announcements') %}
+        <a href="{{ url_for('admin.announcements_list') }}" class="admin-quick-tile qt-rose">{{ icon('megaphone') }}<span>Post Announcement</span></a>
+      {% endif %}
+      {% if has_permission(current_admin, 'manage_media') %}
+        <a href="{{ url_for('admin.media_manager') }}" class="admin-quick-tile qt-mint">{{ icon('upload') }}<span>Upload Media</span></a>
+      {% endif %}
+      {% if has_permission(current_admin, 'manage_applications') %}
+        <a href="{{ url_for('admin.applications_list') }}" class="admin-quick-tile qt-peach">{{ icon('user-plus') }}<span>Review Applications</span></a>
+      {% endif %}
+      {% if has_permission(current_admin, 'manage_content') %}
+        <a href="{{ url_for('admin.website_content') }}" class="admin-quick-tile qt-sky">{{ icon('file-text') }}<span>Edit Content</span></a>
+      {% endif %}
+      {% if has_permission(current_admin, 'manage_certificates') %}
+        <a href="{{ url_for('admin.certificates_list') }}" class="admin-quick-tile qt-indigo">{{ icon('award') }}<span>Certificates</span></a>
+      {% endif %}
+    </div>
+  </section>
+
+  {# Website Overview #}
+  <section class="card admin-cta-card">
+    <div class="card-head">
+      <h2 style="color:#fff;">Website Overview</h2>
+      <span class="badge badge-amber">{{ 'Maintenance' if site.maintenance_mode == '1' else 'Live' }}</span>
+    </div>
+    <dl class="detail-list" style="margin-top:6px;">
+      <div class="detail-item" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);">
+        <dt style="color:rgba(235,232,255,0.7);">Media Files</dt>
+        <dd style="color:#fff;">{{ stats.total_media }}</dd>
+      </div>
+      <div class="detail-item" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);">
+        <dt style="color:rgba(235,232,255,0.7);">Team Members</dt>
+        <dd style="color:#fff;">{{ stats.total_team }}</dd>
+      </div>
+      <div class="detail-item" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);">
+        <dt style="color:rgba(235,232,255,0.7);">Registrations</dt>
+        <dd style="color:#fff;">{{ stats.total_registrations }}</dd>
+      </div>
+      <div class="detail-item" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);">
+        <dt style="color:rgba(235,232,255,0.7);">Unread Messages</dt>
+        <dd style="color:#fff;">{{ stats.unread_messages }}</dd>
+      </div>
+    </dl>
+  </section>
+</div>
+
+<div class="admin-grid-2">
+  {# Recent Applications #}
+  <section class="card">
+    <div class="card-head">
+      <h2>Recent Applications</h2>
+      {% if has_permission(current_admin, 'manage_applications') %}
+        <a href="{{ url_for('admin.applications_list') }}" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+      {% endif %}
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Applicant</th><th>Branch</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody>
+          {% if recent_applications %}
+            {% for a in recent_applications %}
+              <tr>
+                <td><strong>{{ a.full_name }}</strong></td>
+                <td>{{ a.branch | branch_short }}</td>
+                <td><span class="badge {% if a.status == 'approved' %}badge-green{% elif a.status == 'rejected' %}badge-red{% else %}badge-amber{% endif %}">{{ a.status | title }}</span></td>
+                <td>{{ a.created_at | fmt_date }}</td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {{ empty_row(4, 'No Founding Member applications submitted yet.') }}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {# Upcoming Events #}
+  <section class="card">
+    <div class="card-head">
+      <h2>Upcoming Events</h2>
+      {% if has_permission(current_admin, 'manage_events') %}
+        <a href="{{ url_for('admin.events_list') }}" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+      {% endif %}
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Event</th><th>Date</th><th>Status</th><th>Visibility</th></tr></thead>
+        <tbody>
+          {% if upcoming_events %}
+            {% for ev in upcoming_events %}
+              <tr>
+                <td><strong>{{ ev.title }}</strong></td>
+                <td>{{ ev.event_date | fmt_date }}</td>
+                <td><span class="badge badge-purple">{{ ev.status | title }}</span></td>
+                <td><span class="badge {% if ev.is_published %}badge-green{% else %}badge-slate{% endif %}">{{ 'Published' if ev.is_published else 'Draft' }}</span></td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {{ empty_row(4, 'No upcoming events scheduled yet.') }}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {# Recently Issued Certificates #}
+  <section class="card">
+    <div class="card-head">
+      <h2>Recently Issued Certificates</h2>
+      {% if has_permission(current_admin, 'manage_certificates') %}
+        <a href="{{ url_for('admin.certificates_list') }}" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+      {% endif %}
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>ID</th><th>Recipient</th><th>Category</th><th>Date</th></tr></thead>
+        <tbody>
+          {% if recent_certs %}
+            {% for c in recent_certs %}
+              <tr>
+                <td><strong>{{ c.certificate_id }}</strong></td>
+                <td>{{ c.recipient_name }}</td>
+                <td>{{ c.certificate_type | replace('_', ' ') | title }}</td>
+                <td>{{ c.issue_date | fmt_date }}</td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {{ empty_row(4, 'No certificates issued yet (automation comes in Phase 5).') }}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {# Recent Announcements #}
+  <section class="card">
+    <div class="card-head">
+      <h2>Recent Announcements</h2>
+      {% if has_permission(current_admin, 'manage_announcements') %}
+        <a href="{{ url_for('admin.announcements_list') }}" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+      {% endif %}
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Title</th><th>Category</th><th>Date</th><th>Status</th></tr></thead>
+        <tbody>
+          {% if recent_announcements %}
+            {% for an in recent_announcements %}
+              <tr>
+                <td><strong>{{ an.title }}</strong></td>
+                <td>{{ an.category }}</td>
+                <td>{{ an.published_date | fmt_date }}</td>
+                <td><span class="badge {% if an.is_active %}badge-green{% else %}badge-slate{% endif %}">{{ 'Active' if an.is_active else 'Hidden' }}</span></td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {{ empty_row(4, 'No announcements created yet.') }}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+{# Recent Admin Activities #}
+<section class="card">
+  <div class="card-head">
+    <div class="card-title-group">
+      <span class="card-icon icon-purple">{{ icon('activity') }}</span>
+      <h2>Recent Activities</h2>
+    </div>
+    {% if has_permission(current_admin, 'view_logs') %}
+      <a href="{{ url_for('admin.activity_logs') }}" class="link-arrow">All Logs {{ icon('arrow-right') }}</a>
+    {% endif %}
+  </div>
+  {% if recent_activities %}
+    <div class="activity-feed">
+      {% for log in recent_activities %}
+        <div class="activity-item">
+          <div>
+            <strong>{{ log.admin_username }} · {{ log.action | replace('_', ' ') | title }}</strong>
+            <p>{{ log.description }}</p>
+          </div>
+          <span class="activity-time">{{ log.created_at | fmt_date('%d %b, %H:%M') }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p style="color:var(--text-muted);font-size:0.86rem;">No admin actions logged yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

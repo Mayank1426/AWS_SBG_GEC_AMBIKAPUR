@@ -1,0 +1,50 @@
+{% from 'components/icons.html' import aws_logo, icon %}
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      {{ aws_logo('brand-logo-svg') }}
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-text">
+        <span class="brand-title">{{ site.site_name }}</span>
+        <span class="brand-subtitle">{{ site.college_name }}</span>
+      </span>
+    </div>
+
+    <div class="footer-socials" aria-label="Social media links">
+      {% set socials = [
+        ('linkedin', 'LinkedIn', site.social_linkedin),
+        ('instagram', 'Instagram', site.social_instagram),
+        ('youtube', 'YouTube', site.social_youtube),
+        ('github', 'GitHub', site.social_github),
+      ] %}
+      {% for key, label, url in socials %}
+        {% if url %}
+          <a href="{{ url }}" class="social-btn" target="_blank" rel="noopener noreferrer" aria-label="{{ label }}">
+            {{ icon(key) }}
+          </a>
+        {% else %}
+          <span class="social-btn is-placeholder" title="{{ label }} link will be added via settings" aria-label="{{ label }} (coming soon)">
+            {{ icon(key) }}
+          </span>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="footer-center">
+      <div class="footer-motto">{{ site.motto }}</div>
+      <div class="footer-tagline">{{ site.footer_tagline }}</div>
+    </div>
+
+    <div class="footer-right">
+      <p class="footer-copy">&copy; {{ current_year }} AWS SBG {{ site.college_name }}. All rights reserved.</p>
+      <div class="footer-dots" aria-hidden="true">
+        <span class="dot-orange"></span>
+        <span class="dot-teal"></span>
+        <span class="dot-blue"></span>
+        <span class="dot-purple"></span>
+        <span class="dot-pink"></span>
+      </div>
+    </div>
+  </div>
+</footer>

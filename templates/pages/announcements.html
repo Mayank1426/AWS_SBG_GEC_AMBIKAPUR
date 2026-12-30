@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, page_hero %}
+
+{% block title %}Announcements – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Updates & Notices',
+  'Announcements',
+  'Stay informed about upcoming workshops, volunteer openings, deadlines, and official notices from AWS SBG.',
+  'Announcements'
+) }}
+
+<div class="container">
+  {% if categories %}
+    <div class="filter-bar">
+      <div class="filter-pills">
+        <a href="{{ url_for('community.announcements') }}" class="filter-pill{% if not category_filter %} is-active{% endif %}">All</a>
+        {% for cat in categories %}
+          <a href="{{ url_for('community.announcements', category=cat) }}" class="filter-pill{% if category_filter == cat %} is-active{% endif %}">{{ cat }}</a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if announcements %}
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      {% for item in announcements %}
+        <article class="card announce-card{% if item.priority == 'important' %} is-important{% endif %}">
+          <div class="announce-card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="badge badge-purple">{{ item.category }}</span>
+              {% if item.is_pinned %}<span class="badge badge-blue">Pinned</span>{% endif %}
+              {% if item.priority == 'important' %}<span class="badge badge-amber">Important</span>{% endif %}
+            </div>
+            <span class="announce-date">{{ icon('calendar') }} {{ item.published_date | fmt_date }}</span>
+          </div>
+          <h2 style="font-size:1.12rem;">{{ item.title }}</h2>
+          <p style="color:var(--text-secondary);font-size:0.92rem;">{{ item.summary }}</p>
+          {% if item.content %}
+            <p style="color:var(--text-primary);font-size:0.9rem;white-space:pre-line;">{{ item.content }}</p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    {{ empty_state(
+      'No Announcements Posted Yet',
+      'Official updates from AWS Student Builder Group will appear here once published.',
+      'megaphone',
+      'Explore Resources',
+      url_for('community.resources')
+    ) }}
+  {% endif %}
+</div>
+{% endblock %}

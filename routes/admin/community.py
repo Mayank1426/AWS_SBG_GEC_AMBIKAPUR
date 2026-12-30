@@ -1,0 +1,337 @@
+"""Admin community management routes: Announcements, Resources, Team, Leaderboard."""
+
+from flask import flash, redirect, render_template, request, url_for
+
+from db import execute_db, query_all, query_one
+from routes.admin import admin_bp
+from routes.admin.common import get_media_choices, log_activity
+from routes.helpers import clean_form_text, is_valid_email, is_valid_url
+from security import permission_required
+
+
+# ---------- Announcements ----------
+@admin_bp.route("/announcements")
+@admin_bp.route("/announcements/<int:ann_id>/edit")
+@permission_required("manage_announcements")
+def announcements_list(ann_id: int | None = None):
+    q = clean_form_text(request.args, "q", 120)
+    category = clean_form_text(request.args, "category", 40)
+    sql = "SELECT * FROM announcements WHERE 1=1"
+    params: list = []
+    if q:
+        like = f"%{q}%"
+        sql += " AND (title LIKE ? OR summary LIKE ?)"
+        params.extend([like, like])
+    if category:
+        sql += " AND category = ?"
+        params.append(category)
+    sql += " ORDER BY is_pinned DESC, published_date DESC, id DESC"
+    items = query_all(sql, tuple(params))
+    categories = [r["category"] for r in query_all("SELECT DISTINCT category FROM announcements ORDER BY category ASC")]
+    edit_item = query_one("SELECT * FROM announcements WHERE id = ?", (ann_id,)) if ann_id else None
+    return render_template(
+        "admin/announcements.html",
+        announcements=items,
+        categories=categories,
+        media_items=get_media_choices(),
+        edit_item=edit_item,
+        q=q,
+        category=category,
+    )
+
+
+@admin_bp.route("/announcements/save", methods=("POST",))
+@admin_bp.route("/announcements/<int:ann_id>/save", methods=("POST",))
+@permission_required("manage_announcements")
+def announcements_save(ann_id: int | None = None):
+    title = clean_form_text(request.form, "title", 180)
+    summary = clean_form_text(request.form, "summary", 400)
+    content = clean_form_text(request.form, "content", 3000)
+    category = clean_form_text(request.form, "category", 60) or "General"
+    priority = clean_form_text(request.form, "priority", 20)
+    if priority not in ("normal", "important"):
+        priority = "normal"
+    published_date = clean_form_text(request.form, "published_date", 20)
+    expires_at = clean_form_text(request.form, "expires_at", 20) or None
+    image_path = clean_form_text(request.form, "image_path", 300)
+    is_pinned = 1 if request.form.get("is_pinned") == "1" else 0
+    is_active = 1 if request.form.get("is_active") == "1" else 0
+
+    if len(title) < 3 or len(summary) < 5 or not published_date:
+        flash("Title, summary, and publication date are required.", "error")
+        return redirect(url_for("admin.announcements_list", ann_id=ann_id) if ann_id else url_for("admin.announcements_list"))
+
+    if ann_id:
+        execute_db(
+            """
+            UPDATE announcements
+            SET title=?, summary=?, content=?, category=?, priority=?, published_date=?,
+                expires_at=?, image_path=?, is_pinned=?, is_active=?, updated_at=datetime('now')
+            WHERE id=?
+            """,
+            (title, summary, content, category, priority, published_date, expires_at, image_path, is_pinned, is_active, ann_id),
+        )
+        log_activity("announcement_updated", "announcements", f"Updated announcement '{title}' (#{ann_id}).")
+        flash(f"Announcement '{title}' updated.", "success")
+    else:
+        new_id = execute_db(
+            """
+            INSERT INTO announcements (title, summary, content, category, priority, published_date, expires_at, image_path, is_pinned, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (title, summary, content, category, priority, published_date, expires_at, image_path, is_pinned, is_active),
+        )
+        log_activity("announcement_created", "announcements", f"Created announcement '{title}' (#{new_id}).")
+        flash(f"Announcement '{title}' created.", "success")
+    return redirect(url_for("admin.announcements_list"))
+
+
+@admin_bp.route("/announcements/<int:ann_id>/delete", methods=("POST",))
+@permission_required("manage_announcements")
+def announcements_delete(ann_id: int):
+    row = query_one("SELECT title FROM announcements WHERE id = ?", (ann_id,))
+    if row:
+        execute_db("DELETE FROM announcements WHERE id = ?", (ann_id,))
+        log_activity("announcement_deleted", "announcements", f"Deleted announcement '{row['title']}' (#{ann_id}).")
+        flash(f"Deleted announcement '{row['title']}'.", "info")
+    return redirect(url_for("admin.announcements_list"))
+
+
+# ---------- Learning Resources ----------
+@admin_bp.route("/resources")
+@admin_bp.route("/resources/<int:res_id>/edit")
+@permission_required("manage_resources")
+def resources_list(res_id: int | None = None):
+    items = query_all("SELECT * FROM resources ORDER BY sort_order ASC, id DESC")
+    edit_item = query_one("SELECT * FROM resources WHERE id = ?", (res_id,)) if res_id else None
+    return render_template("admin/resources.html", resources=items, edit_item=edit_item)
+
+
+@admin_bp.route("/resources/save", methods=("POST",))
+@admin_bp.route("/resources/<int:res_id>/save", methods=("POST",))
+@permission_required("manage_resources")
+def resources_save(res_id: int | None = None):
+    title = clean_form_text(request.form, "title", 140)
+    category = clean_form_text(request.form, "category", 60) or "Cloud Fundamentals"
+    resource_type = clean_form_text(request.form, "resource_type", 20)
+    if resource_type not in ("course", "documentation", "lab", "video", "tool", "guide"):
+        resource_type = "course"
+    difficulty = clean_form_text(request.form, "difficulty", 20)
+    if difficulty not in ("beginner", "intermediate", "advanced"):
+        difficulty = "beginner"
+    description = clean_form_text(request.form, "description", 600)
+    url = clean_form_text(request.form, "url", 400)
+    sort_raw = clean_form_text(request.form, "sort_order", 10)
+    sort_order = int(sort_raw) if sort_raw.lstrip("-").isdigit() else 0
+    is_featured = 1 if request.form.get("is_featured") == "1" else 0
+    is_active = 1 if request.form.get("is_active") == "1" else 0
+
+    if len(title) < 2 or len(description) < 8 or not url or not is_valid_url(url):
+        flash("Please provide a valid title, description, and https:// or http:// URL.", "error")
+        return redirect(url_for("admin.resources_list"))
+
+    if res_id:
+        execute_db(
+            """
+            UPDATE resources
+            SET title=?, category=?, resource_type=?, difficulty=?, description=?, url=?,
+                sort_order=?, is_featured=?, is_active=?, updated_at=datetime('now')
+            WHERE id=?
+            """,
+            (title, category, resource_type, difficulty, description, url, sort_order, is_featured, is_active, res_id),
+        )
+        log_activity("resource_updated", "resources", f"Updated resource '{title}' (#{res_id}).")
+        flash(f"Resource '{title}' updated.", "success")
+    else:
+        new_id = execute_db(
+            """
+            INSERT INTO resources (title, category, resource_type, difficulty, description, url, sort_order, is_featured, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (title, category, resource_type, difficulty, description, url, sort_order, is_featured, is_active),
+        )
+        log_activity("resource_created", "resources", f"Created resource '{title}' (#{new_id}).")
+        flash(f"Resource '{title}' added.", "success")
+    return redirect(url_for("admin.resources_list"))
+
+
+@admin_bp.route("/resources/<int:res_id>/delete", methods=("POST",))
+@permission_required("manage_resources")
+def resources_delete(res_id: int):
+    row = query_one("SELECT title FROM resources WHERE id = ?", (res_id,))
+    if row:
+        execute_db("DELETE FROM resources WHERE id = ?", (res_id,))
+        log_activity("resource_deleted", "resources", f"Deleted resource '{row['title']}' (#{res_id}).")
+        flash(f"Deleted resource '{row['title']}'.", "info")
+    return redirect(url_for("admin.resources_list"))
+
+
+# ---------- Team Management ----------
+@admin_bp.route("/team")
+@admin_bp.route("/team/<int:member_id>/edit")
+@permission_required("manage_team")
+def team_list(member_id: int | None = None):
+    team = query_all(
+        """
+        SELECT * FROM team_members
+        ORDER BY CASE group_type WHEN 'faculty' THEN 0 WHEN 'core' THEN 1 ELSE 2 END,
+                 sort_order ASC, full_name ASC
+        """
+    )
+    edit_item = query_one("SELECT * FROM team_members WHERE id = ?", (member_id,)) if member_id else None
+    return render_template(
+        "admin/team.html",
+        team=team,
+        media_items=get_media_choices(),
+        edit_item=edit_item,
+    )
+
+
+@admin_bp.route("/team/save", methods=("POST",))
+@admin_bp.route("/team/<int:member_id>/save", methods=("POST",))
+@permission_required("manage_team")
+def team_save(member_id: int | None = None):
+    full_name = clean_form_text(request.form, "full_name", 120)
+    role = clean_form_text(request.form, "role", 100)
+    group_type = clean_form_text(request.form, "group_type", 20)
+    if group_type not in ("faculty", "core", "volunteer"):
+        group_type = "core"
+    department = clean_form_text(request.form, "department", 100)
+    year_of_study = clean_form_text(request.form, "year_of_study", 30)
+    bio = clean_form_text(request.form, "bio", 400)
+    photo_path = clean_form_text(request.form, "photo_path", 300)
+    email = clean_form_text(request.form, "email", 180)
+    linkedin_url = clean_form_text(request.form, "linkedin_url", 300)
+    github_url = clean_form_text(request.form, "github_url", 300)
+    sort_raw = clean_form_text(request.form, "sort_order", 10)
+    sort_order = int(sort_raw) if sort_raw.lstrip("-").isdigit() else 0
+    is_active = 1 if request.form.get("is_active") == "1" else 0
+
+    if len(full_name) < 2 or len(role) < 2:
+        flash("Name and designation/role are required.", "error")
+        return redirect(url_for("admin.team_list"))
+    if email and not is_valid_email(email):
+        flash("Please enter a valid email address.", "error")
+        return redirect(url_for("admin.team_list"))
+    if not is_valid_url(linkedin_url) or not is_valid_url(github_url):
+        flash("Social links must start with https:// or http://.", "error")
+        return redirect(url_for("admin.team_list"))
+
+    if member_id:
+        execute_db(
+            """
+            UPDATE team_members
+            SET full_name=?, role=?, group_type=?, department=?, year_of_study=?, bio=?, photo_path=?,
+                email=?, linkedin_url=?, github_url=?, sort_order=?, is_active=?, updated_at=datetime('now')
+            WHERE id=?
+            """,
+            (full_name, role, group_type, department, year_of_study, bio, photo_path, email, linkedin_url, github_url, sort_order, is_active, member_id),
+        )
+        log_activity("team_updated", "team", f"Updated team member '{full_name}' (#{member_id}).")
+        flash(f"Updated '{full_name}'.", "success")
+    else:
+        new_id = execute_db(
+            """
+            INSERT INTO team_members (full_name, role, group_type, department, year_of_study, bio, photo_path, email, linkedin_url, github_url, sort_order, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (full_name, role, group_type, department, year_of_study, bio, photo_path, email, linkedin_url, github_url, sort_order, is_active),
+        )
+        log_activity("team_added", "team", f"Added team member '{full_name}' ({role}).")
+        flash(f"Added '{full_name}' to team.", "success")
+    return redirect(url_for("admin.team_list"))
+
+
+@admin_bp.route("/team/<int:member_id>/delete", methods=("POST",))
+@permission_required("manage_team")
+def team_delete(member_id: int):
+    row = query_one("SELECT full_name FROM team_members WHERE id = ?", (member_id,))
+    if row:
+        execute_db("DELETE FROM team_members WHERE id = ?", (member_id,))
+        log_activity("team_deleted", "team", f"Removed team member '{row['full_name']}' (#{member_id}).")
+        flash(f"Removed '{row['full_name']}'.", "info")
+    return redirect(url_for("admin.team_list"))
+
+
+# ---------- Leaderboard Management ----------
+@admin_bp.route("/leaderboard")
+@permission_required("manage_leaderboard")
+def leaderboard_list():
+    entries = query_all(
+        """
+        SELECT l.*, m.full_name, m.email, m.branch, m.year_of_study, m.member_type, m.status AS member_status
+        FROM leaderboard l
+        JOIN members m ON m.id = l.member_id
+        ORDER BY l.points DESC, l.events_attended DESC, m.full_name ASC
+        """
+    )
+    available_members = query_all(
+        """
+        SELECT id, full_name, branch, year_of_study
+        FROM members
+        WHERE id NOT IN (SELECT member_id FROM leaderboard)
+        ORDER BY full_name ASC
+        """
+    )
+    return render_template(
+        "admin/leaderboard.html",
+        entries=entries,
+        available_members=available_members,
+    )
+
+
+@admin_bp.route("/leaderboard/save", methods=("POST",))
+@permission_required("manage_leaderboard")
+def leaderboard_save():
+    member_id_raw = clean_form_text(request.form, "member_id", 20)
+    points_raw = clean_form_text(request.form, "points", 10)
+    events_raw = clean_form_text(request.form, "events_attended", 10)
+    badges_raw = clean_form_text(request.form, "badges_count", 10)
+    note = clean_form_text(request.form, "contributions_note", 300)
+    is_visible = 1 if request.form.get("is_visible") == "1" else 0
+
+    if not member_id_raw.isdigit() or not points_raw.isdigit():
+        flash("Please select a valid member and enter non-negative points.", "error")
+        return redirect(url_for("admin.leaderboard_list"))
+
+    member_id = int(member_id_raw)
+    points = max(0, int(points_raw))
+    events_attended = max(0, int(events_raw)) if events_raw.isdigit() else 0
+    badges_count = max(0, int(badges_raw)) if badges_raw.isdigit() else 0
+
+    member = query_one("SELECT full_name FROM members WHERE id = ?", (member_id,))
+    if not member:
+        flash("Selected member not found.", "error")
+        return redirect(url_for("admin.leaderboard_list"))
+
+    execute_db(
+        """
+        INSERT INTO leaderboard (member_id, points, events_attended, badges_count, contributions_note, is_visible, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(member_id) DO UPDATE SET
+            points = excluded.points,
+            events_attended = excluded.events_attended,
+            badges_count = excluded.badges_count,
+            contributions_note = excluded.contributions_note,
+            is_visible = excluded.is_visible,
+            updated_at = datetime('now')
+        """,
+        (member_id, points, events_attended, badges_count, note, is_visible),
+    )
+    log_activity("leaderboard_updated", "leaderboard", f"Set {member['full_name']} to {points} pts (visible={is_visible}).")
+    flash(f"Leaderboard updated for {member['full_name']}.", "success")
+    return redirect(url_for("admin.leaderboard_list"))
+
+
+@admin_bp.route("/leaderboard/<int:entry_id>/delete", methods=("POST",))
+@permission_required("manage_leaderboard")
+def leaderboard_delete(entry_id: int):
+    row = query_one(
+        "SELECT l.id, m.full_name FROM leaderboard l JOIN members m ON m.id = l.member_id WHERE l.id = ?",
+        (entry_id,),
+    )
+    if row:
+        execute_db("DELETE FROM leaderboard WHERE id = ?", (entry_id,))
+        log_activity("leaderboard_removed", "leaderboard", f"Removed {row['full_name']} from leaderboard.")
+        flash(f"Removed {row['full_name']} from leaderboard.", "info")
+    return redirect(url_for("admin.leaderboard_list"))

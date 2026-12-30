@@ -1,0 +1,103 @@
+{# Reusable UI component macros (DRY across all public pages) #}
+{% from 'components/icons.html' import icon %}
+
+{% macro flash_messages() -%}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="container">
+        <div class="flash-stack" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category if category in ('success', 'error', 'info') else 'info' }}">
+              <span>{{ message }}</span>
+              <button type="button" class="alert-close" data-alert-close aria-label="Dismiss notification">&times;</button>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  {% endwith %}
+{%- endmacro %}
+
+{% macro page_hero(eyebrow, title, description, breadcrumb_label=None) -%}
+<section class="page-hero">
+  <div class="hero-mosaic" aria-hidden="true">
+    <span class="sq sq-1"></span>
+    <span class="sq sq-3"></span>
+    <span class="sq sq-5"></span>
+  </div>
+  <div class="container page-hero-inner">
+    <div>
+      {% if breadcrumb_label %}
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="{{ url_for('main.home') }}">Home</a>
+          <span aria-hidden="true">/</span>
+          <span>{{ breadcrumb_label }}</span>
+        </nav>
+      {% endif %}
+      <span class="page-eyebrow">{{ eyebrow }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ description }}</p>
+    </div>
+    {% if caller is defined %}{{ caller() }}{% endif %}
+  </div>
+</section>
+{%- endmacro %}
+
+{% macro image_slot(path, alt, label, icon_name='image', ratio_class='ratio-16x9', sublabel='', dark=false) -%}
+<div class="image-slot {{ ratio_class }}">
+  {% if path and (path | asset_exists) %}
+    <img src="{{ url_for('static', filename=(path | asset_path)) }}" alt="{{ alt }}" loading="lazy">
+  {% else %}
+    <div class="media-placeholder{% if dark %} media-placeholder-dark{% endif %}">
+      {{ icon(icon_name) }}
+      <span>{{ label }}</span>
+      {% if sublabel %}<small>{{ sublabel }}</small>{% endif %}
+    </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro empty_state(title, message, icon_name='cloud', cta_label=None, cta_url=None, compact=false) -%}
+<div class="empty-state{% if compact %} empty-state-compact{% endif %}">
+  <div class="empty-state-icon">{{ icon(icon_name) }}</div>
+  <h3>{{ title }}</h3>
+  <p>{{ message }}</p>
+  {% if cta_label and cta_url %}
+    <a href="{{ cta_url }}" class="btn btn-primary btn-sm" style="margin-top:6px;">{{ cta_label }}</a>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+  {% set s = (status or '') | lower %}
+  {% if s == 'upcoming' %}<span class="badge badge-purple">Upcoming</span>
+  {% elif s == 'ongoing' %}<span class="badge badge-green">Live Now</span>
+  {% elif s == 'completed' %}<span class="badge badge-slate">Completed</span>
+  {% elif s == 'issued' %}<span class="badge badge-green">Verified &amp; Issued</span>
+  {% elif s == 'pending_generation' %}<span class="badge badge-amber">Pending Generation</span>
+  {% elif s == 'revoked' %}<span class="badge badge-red">Revoked</span>
+  {% else %}<span class="badge badge-blue">{{ status | replace('_', ' ') | title }}</span>
+  {% endif %}
+{%- endmacro %}
+
+{% macro event_card(event) -%}
+<article class="card card-interactive event-card" data-search-item data-search-text="{{ event.title }} {{ event.venue }} {{ event.category }} {{ event.short_description }}">
+  {{ image_slot(event.image_path, event.title, 'Event Cover Pending Upload', 'calendar', 'ratio-16x9') }}
+  <div class="event-card-body">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <span class="badge badge-purple">{{ event.category }}</span>
+      {{ status_badge(event.status) }}
+    </div>
+    <h3><a href="{{ url_for('events.event_detail', slug=event.slug) }}">{{ event.title }}</a></h3>
+    <div class="meta-line">{{ icon('calendar') }}<span>{{ event.event_date | fmt_date }}{% if event.start_time %} · {{ event.start_time }}{% endif %}</span></div>
+    <div class="meta-line">{{ icon('map-pin') }}<span>{{ event.venue }}</span></div>
+    <p>{{ event.short_description }}</p>
+    <div class="event-card-footer">
+      <a href="{{ url_for('events.event_detail', slug=event.slug) }}" class="btn btn-primary btn-sm">
+        {% if event.status in ('upcoming', 'ongoing') and event.registration_enabled %}View &amp; Register{% else %}View Details{% endif %}
+        {{ icon('arrow-right') }}
+      </a>
+    </div>
+  </div>
+</article>
+{%- endmacro %}

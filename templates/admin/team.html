@@ -1,0 +1,120 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row, media_picker %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Team Management{% endblock %}
+{% block page_title %}Team Management{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Team Management</h1>
+    <p>Manage faculty coordinators, core leads, and volunteers shown on the public Our Team page.</p>
+  </div>
+  {% if edit_item %}
+    <a href="{{ url_for('admin.team_list') }}" class="btn btn-outline btn-sm">+ Add Member</a>
+  {% endif %}
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>{{ 'Edit Team Member' if edit_item else 'Add Team Member' }}</h2></div>
+  <form method="post" action="{{ url_for('admin.team_save', member_id=edit_item.id) if edit_item else url_for('admin.team_save') }}" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label" for="tm_name">Full Name <span class="req">*</span></label>
+        <input id="tm_name" name="full_name" class="form-control" required value="{{ edit_item.full_name if edit_item else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tm_role">Designation / Role <span class="req">*</span></label>
+        <input id="tm_role" name="role" class="form-control" required value="{{ edit_item.role if edit_item else '' }}" placeholder="e.g. Cloud Lead">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tm_grp">Group</label>
+        <select id="tm_grp" name="group_type" class="form-control">
+          <option value="faculty"{% if edit_item and edit_item.group_type == 'faculty' %} selected{% endif %}>Faculty Coordinator</option>
+          <option value="core"{% if not edit_item or edit_item.group_type == 'core' %} selected{% endif %}>Core Leadership</option>
+          <option value="volunteer"{% if edit_item and edit_item.group_type == 'volunteer' %} selected{% endif %}>Volunteer</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tm_dept">Department / Branch</label>
+        <input id="tm_dept" name="department" class="form-control" value="{{ edit_item.department if edit_item else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tm_yr">Year of Study</label>
+        <input id="tm_yr" name="year_of_study" class="form-control" value="{{ edit_item.year_of_study if edit_item else '' }}" placeholder="e.g. 3rd Year">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tm_ord">Display Order</label>
+        <input id="tm_ord" name="sort_order" type="number" class="form-control" value="{{ edit_item.sort_order if edit_item else 0 }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tm_email">Email</label>
+        <input id="tm_email" name="email" type="email" class="form-control" value="{{ edit_item.email if edit_item else '' }}">
+      </div>
+      {{ media_picker('photo_path', 'Profile Photo', edit_item.photo_path if edit_item else '', media_items) }}
+      <div class="form-group">
+        <label class="form-label" for="tm_li">LinkedIn URL</label>
+        <input id="tm_li" name="linkedin_url" type="url" class="form-control" value="{{ edit_item.linkedin_url if edit_item else '' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tm_gh">GitHub URL</label>
+        <input id="tm_gh" name="github_url" type="url" class="form-control" value="{{ edit_item.github_url if edit_item else '' }}">
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="tm_bio">Short Bio</label>
+        <textarea id="tm_bio" name="bio" class="form-control" rows="2">{{ edit_item.bio if edit_item else '' }}</textarea>
+      </div>
+      <div class="form-group full">
+        <label class="toggle-item" style="max-width:260px;">
+          <input type="checkbox" name="is_active" value="1"{% if not edit_item or edit_item.is_active %} checked{% endif %}>
+          <span>Published on Our Team page</span>
+        </label>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ 'Update Team Member' if edit_item else 'Add Team Member' }}</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Team Directory ({{ team | length }})</h2></div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Role</th><th>Group</th><th>Order</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% if team %}
+          {% for t in team %}
+            <tr>
+              <td>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  {% if t.photo_path and (t.photo_path | asset_exists) %}
+                    <img src="{{ url_for('static', filename=(t.photo_path | asset_path)) }}" class="admin-avatar-thumb" alt="{{ t.full_name }}">
+                  {% endif %}
+                  <div><strong>{{ t.full_name }}</strong><div style="font-size:0.74rem;color:var(--text-muted);">{{ t.department }}</div></div>
+                </div>
+              </td>
+              <td>{{ t.role }}</td>
+              <td><span class="badge badge-purple">{{ t.group_type | title }}</span></td>
+              <td>{{ t.sort_order }}</td>
+              <td><span class="badge {% if t.is_active %}badge-green{% else %}badge-slate{% endif %}">{{ 'Published' if t.is_active else 'Hidden' }}</span></td>
+              <td>
+                <div class="row-actions">
+                  <a href="{{ url_for('admin.team_list', member_id=t.id) }}" class="btn btn-outline btn-xs">{{ icon('edit') }} Edit</a>
+                  <form method="post" action="{{ url_for('admin.team_delete', member_id=t.id) }}"
+                        data-confirm="Remove '{{ t.full_name }}' from the team directory?" data-confirm-title="Remove Team Member" data-confirm-btn="Remove">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(6, 'No team members added yet.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

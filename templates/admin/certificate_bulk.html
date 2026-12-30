@@ -1,0 +1,396 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import empty_row %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Bulk Certificate Generation{% endblock %}
+{% block page_title %}Bulk Certificate Generation{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Bulk Certificate Generation</h1>
+    <p>Generate PDF certificates in bulk for approved Founding Members OR imported <strong>Event Attendees</strong>, with full Edit, Select All, Select One, and Delete controls.</p>
+  </div>
+  <div class="admin-actions-row">
+    <a href="{{ url_for('admin.certificate_generate') }}" class="btn btn-outline btn-sm">Single Generate</a>
+    <a href="{{ url_for('admin.certificates_list') }}" class="btn btn-outline btn-sm">Back to Records</a>
+  </div>
+</div>
+
+{# One-Step Upload CSV / Excel & Generate Certificates Directly #}
+<section class="card">
+  <div class="card-head">
+    <div class="card-title-group">
+      <span class="card-icon icon-purple">{{ icon('upload') }}</span>
+      <h2>Upload Attendees (CSV / Excel) &amp; Generate Certificates</h2>
+    </div>
+    <a href="{{ url_for('admin.events_sample_csv') }}" class="btn btn-outline btn-xs">{{ icon('download') }} Sample CSV</a>
+  </div>
+  <p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:14px;">
+    <strong>Names only are enough!</strong> Either upload a <strong>.csv / .xlsx (Excel)</strong> file containing a list of candidate names (no email, branch, or header row required),
+    <strong>OR</strong> simply paste one name per line below. Pick your template and click generate to get every PDF + a downloadable ZIP immediately.
+  </p>
+  <form method="post" action="{{ url_for('admin.certificate_bulk_from_file') }}" enctype="multipart/form-data" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label" for="uf_file">Upload Names File (CSV / Excel .xlsx)</label>
+        <input id="uf_file" name="attendee_file" type="file"
+               accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+               class="form-control">
+        <span class="form-hint">Single column of names works automatically (even without a header row).</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="uf_names">OR Paste Candidate Names (one per line)</label>
+        <textarea id="uf_names" name="names_text" class="form-control" rows="3"
+                  placeholder="Riya Verma&#10;Aman Patel&#10;Neha Gupta"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="uf_tpl">Active Certificate Template <span class="req">*</span></label>
+        <select id="uf_tpl" name="template_id" class="form-control" required>
+          {% for tpl in templates %}
+            <option value="{{ tpl.id }}">{{ tpl.name }} ({{ tpl.width_px }}×{{ tpl.height_px }}px)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="uf_cat">Certificate Category</label>
+        <select id="uf_cat" name="category" class="form-control">
+          {% for key, label in categories %}
+            <option value="{{ key }}"{% if key == selected_category %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <span class="form-hint">Duplicates are checked ONLY inside this exact category &amp; event.</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="uf_ev">Link to Event (Optional)</label>
+        <select id="uf_ev" name="event_id" class="form-control">
+          <option value="">— No linked event —</option>
+          {% for ev in events %}
+            <option value="{{ ev.id }}"{% if selected_event_id == ev.id %} selected{% endif %}>{{ ev.title }} ({{ ev.event_date | fmt_date }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="uf_date">Issue Date</label>
+        <input id="uf_date" name="issue_date" type="date" class="form-control" value="{{ today }}" required>
+      </div>
+      <div class="form-group" style="justify-content:flex-end;">
+        <label class="toggle-item">
+          <input type="checkbox" name="allow_reissue" value="1">
+          <span>Reissue if already issued (keeps ID)</span>
+        </label>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;"
+            onclick="return confirm('Upload this CSV/Excel file and generate PDF certificates for every listed attendee?');">
+      {{ icon('award') }} Upload &amp; Generate All Certificates
+    </button>
+  </form>
+</section>
+
+{# Recipient Source Switcher #}
+<section class="card">
+  <div class="filter-bar" style="margin-bottom:0;">
+    <div class="filter-pills">
+      <a href="{{ url_for('admin.certificate_bulk', category='founding_member') }}"
+         class="filter-pill{% if not selected_event_id %} is-active{% endif %}">
+        Founding Members ({{ members | length }})
+      </a>
+      {% for ev in events %}
+        <a href="{{ url_for('admin.certificate_bulk', event_id=ev.id, category='participation') }}"
+           class="filter-pill{% if selected_event_id == ev.id %} is-active{% endif %}">
+          {{ ev.title }} ({{ ev.attended_count }} attended)
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{% if summary %}
+<section class="card" style="border-color:#a7f3d0;background:#f0fdf8;">
+  <div class="card-head">
+    <h2>Batch Summary</h2>
+    {% if summary.zip_filename %}
+      <a href="{{ url_for('admin.certificate_batch_download', filename=summary.zip_filename) }}" class="btn btn-primary btn-sm">
+        {{ icon('download') }} Download All as ZIP ({{ summary.generated | length }})
+      </a>
+    {% endif %}
+  </div>
+  <p style="font-size:0.88rem;color:var(--navy-900);margin-bottom:10px;">
+    <strong>{{ summary.generated | length }}</strong> generated ·
+    <strong>{{ summary.skipped | length }}</strong> skipped (duplicates) ·
+    <strong>{{ summary.failed | length }}</strong> failed
+  </p>
+  {% if summary.generated %}
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Certificate ID</th><th>Recipient</th><th>Download</th></tr></thead>
+        <tbody>
+          {% for g_item in summary.generated %}
+            <tr>
+              <td><strong>{{ g_item.certificate_id }}</strong></td>
+              <td>{{ g_item.recipient_name }}</td>
+              <td><a href="{{ url_for('admin.certificates_download', cert_id=g_item.id) }}" class="btn btn-outline btn-xs">{{ icon('download') }} PDF</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+  {% if summary.skipped %}
+    <p class="form-hint" style="margin-top:10px;">Skipped: {% for s in summary.skipped %}{{ s.name }} ({{ s.reason }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if summary.failed %}
+    <p class="form-hint" style="margin-top:6px;color:#b91c1c;">Failed: {% for f in summary.failed %}{{ f.name }} ({{ f.reason }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% set is_event_mode = (selected_event is not none and selected_category != 'founding_member') %}
+
+<section class="card">
+  <form method="post" action="{{ url_for('admin.certificate_bulk') }}" id="bulkForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="source_mode" value="{{ 'attendees' if is_event_mode else 'members' }}">
+    <input type="hidden" name="return_to" value="bulk">
+    {% if selected_event_id %}
+      <input type="hidden" name="event_id" value="{{ selected_event_id }}">
+    {% endif %}
+
+    <div class="form-grid" style="margin-bottom:16px;">
+      <div class="form-group">
+        <label class="form-label" for="b_cat">Category</label>
+        <select id="b_cat" name="category" class="form-control">
+          {% for key, label in categories %}
+            <option value="{{ key }}"{% if selected_category == key %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="b_tpl">Active Template <span class="req">*</span></label>
+        <select id="b_tpl" name="template_id" class="form-control" required>
+          {% for tpl in templates %}
+            <option value="{{ tpl.id }}">{{ tpl.name }} ({{ tpl.width_px }}×{{ tpl.height_px }}px)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="b_date">Issue Date</label>
+        <input id="b_date" name="issue_date" type="date" class="form-control" value="{{ today }}" required>
+      </div>
+      <div class="form-group" style="justify-content:flex-end;">
+        <label class="toggle-item">
+          <input type="checkbox" name="allow_reissue" value="1">
+          <span>Reissue if already issued (keeps ID)</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card-head" style="flex-wrap:wrap;gap:10px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <label style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:0.86rem;cursor:pointer;">
+          <input type="checkbox" id="selectAllRecipients"> Select All {{ 'Attended' if is_event_mode else 'Eligible' }}
+        </label>
+        <span class="badge badge-purple" id="selectedCountBadge">0 selected</span>
+      </div>
+      <div class="row-actions">
+        {% if is_event_mode %}
+          <button type="submit" class="btn btn-danger btn-sm"
+                  formnovalidate
+                  formaction="{{ url_for('admin.events_registrations_bulk_delete', event_id=selected_event_id) }}"
+                  onclick="return confirmDeleteSelected('participant(s)');">
+            {{ icon('trash') }} Delete Selected
+          </button>
+        {% else %}
+          <button type="submit" class="btn btn-danger btn-sm"
+                  formnovalidate
+                  formaction="{{ url_for('admin.members_bulk_delete') }}"
+                  onclick="return confirmDeleteSelected('member(s)');">
+            {{ icon('trash') }} Delete Selected
+          </button>
+        {% endif %}
+        <button type="submit" class="btn btn-primary btn-sm"
+                onclick="return confirm('Generate PDF certificates for all selected recipients?');">
+          {{ icon('award') }} Generate Selected Batch
+        </button>
+      </div>
+    </div>
+
+    {% if is_event_mode %}
+      <p class="form-hint" style="margin-bottom:10px;">
+        Showing students marked <strong>Attended</strong> for <strong>{{ selected_event.title }}</strong>.
+        Use checkboxes to select one or all, edit details, or delete entries cleanly.
+      </p>
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead><tr><th style="width:42px;">Pick</th><th>Full Name</th><th>Email</th><th>Roll / ID</th><th>Branch / Year</th><th>Actions</th></tr></thead>
+          <tbody>
+            {% if event_attendees %}
+              {% for r in event_attendees %}
+                <tr>
+                  <td><input type="checkbox" name="registration_ids" value="{{ r.id }}" data-pick-cb checked></td>
+                  <td><strong>{{ r.full_name }}</strong></td>
+                  <td>{{ r.email }}</td>
+                  <td>{{ r.student_id or '—' }}</td>
+                  <td>{{ r.branch | branch_short }} · {{ r.year_of_study }}</td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-outline btn-xs"
+                              data-edit-attendee
+                              data-action="{{ url_for('admin.events_registration_edit', event_id=selected_event_id, reg_id=r.id) }}"
+                              data-name="{{ r.full_name }}"
+                              data-email="{{ r.email }}"
+                              data-sid="{{ r.student_id or '' }}"
+                              data-branch="{{ r.branch }}"
+                              data-year="{{ r.year_of_study }}">
+                        {{ icon('edit') }} Edit
+                      </button>
+                      <button type="button" class="btn btn-danger btn-xs"
+                              data-single-delete="{{ url_for('admin.events_registration_delete', event_id=selected_event_id, reg_id=r.id) }}"
+                              data-label="{{ r.full_name }}">
+                        {{ icon('trash') }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              {{ empty_row(6, 'No students marked Attended for this event yet. Upload a CSV/Excel sheet above.') }}
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead><tr><th style="width:42px;">Pick</th><th>Member ID</th><th>Full Name</th><th>Branch / Year</th><th>Approved</th><th>Actions</th></tr></thead>
+          <tbody>
+            {% if members %}
+              {% for m in members %}
+                <tr>
+                  <td><input type="checkbox" name="member_ids" value="{{ m.id }}" data-pick-cb></td>
+                  <td><strong>{{ m.member_code }}</strong></td>
+                  <td>{{ m.full_name }}</td>
+                  <td>{{ m.branch | branch_short }} · {{ m.year_of_study }}</td>
+                  <td>{{ (m.approved_at or '') | fmt_date }}</td>
+                  <td>
+                    <div class="row-actions">
+                      <a href="{{ url_for('admin.members_list', member_id=m.id) }}" class="btn btn-outline btn-xs">{{ icon('edit') }} Edit</a>
+                      <button type="button" class="btn btn-danger btn-xs"
+                              data-single-delete="{{ url_for('admin.members_bulk_delete') }}"
+                              data-member-id="{{ m.id }}"
+                              data-label="{{ m.full_name }}">
+                        {{ icon('trash') }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              {{ empty_row(6, 'No approved Founding Members available yet.') }}
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </form>
+</section>
+
+{# Reusable Attendee Edit Modal #}
+<div class="confirm-modal" id="attendeeEditModal" role="dialog" aria-modal="true" aria-labelledby="editAttTitle">
+  <div class="confirm-panel" style="max-width:520px;">
+    <h3 id="editAttTitle">Edit Event Attendee</h3>
+    <form method="post" id="attendeeEditForm" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="return_to" value="bulk">
+      <input type="hidden" name="category" value="{{ selected_category }}">
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="form-group full"><label class="form-label">Full Name <span class="req">*</span></label><input name="full_name" id="ea_name" class="form-control" required></div>
+        <div class="form-group full"><label class="form-label">Email <span class="req">*</span></label><input name="email" id="ea_email" type="email" class="form-control" required></div>
+        <div class="form-group"><label class="form-label">Roll / Student ID</label><input name="student_id" id="ea_sid" class="form-control"></div>
+        <div class="form-group"><label class="form-label">Branch</label><input name="branch" id="ea_branch" class="form-control"></div>
+        <div class="form-group full"><label class="form-label">Year</label><input name="year_of_study" id="ea_year" class="form-control"></div>
+      </div>
+      <div class="confirm-actions" style="margin-top:18px;">
+        <button type="button" class="btn btn-outline btn-sm" id="ea_cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# Reusable Single-Row Delete Form (avoids nested forms) #}
+<form method="post" id="singleDeleteForm" action="" style="display:none;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="return_to" value="bulk">
+  <input type="hidden" name="category" value="{{ selected_category }}">
+  <input type="hidden" name="member_ids" id="singleDeleteMemberId" value="" disabled>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const selectAll = document.getElementById("selectAllRecipients");
+  const badge = document.getElementById("selectedCountBadge");
+  const boxes = Array.from(document.querySelectorAll("[data-pick-cb]"));
+  const update = () => {
+    const cnt = boxes.filter((b) => b.checked).length;
+    if (badge) badge.textContent = cnt + " selected";
+    if (selectAll && boxes.length) selectAll.checked = cnt === boxes.length;
+  };
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      boxes.forEach((b) => { b.checked = selectAll.checked; });
+      update();
+    });
+  }
+  boxes.forEach((b) => b.addEventListener("change", update));
+  update();
+
+  window.confirmDeleteSelected = (label) => {
+    const cnt = boxes.filter((b) => b.checked).length;
+    if (!cnt) { alert("Please select at least one row to delete."); return false; }
+    return confirm(`Delete ${cnt} selected ${label}? This action cannot be undone.`);
+  };
+
+  // Single-row delete
+  const delForm = document.getElementById("singleDeleteForm");
+  const delMemInput = document.getElementById("singleDeleteMemberId");
+  document.querySelectorAll("[data-single-delete]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const name = btn.dataset.label || "this entry";
+      if (!confirm(`Delete '${name}'? This action cannot be undone.`)) return;
+      delForm.action = btn.dataset.singleDelete;
+      if (btn.dataset.memberId) {
+        delMemInput.disabled = false;
+        delMemInput.value = btn.dataset.memberId;
+      } else {
+        delMemInput.disabled = true;
+        delMemInput.value = "";
+      }
+      delForm.submit();
+    });
+  });
+
+  // Attendee edit modal
+  const modal = document.getElementById("attendeeEditModal");
+  const eForm = document.getElementById("attendeeEditForm");
+  const closeModal = () => modal.classList.remove("is-open");
+  document.querySelectorAll("[data-edit-attendee]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      eForm.action = btn.dataset.action;
+      document.getElementById("ea_name").value = btn.dataset.name || "";
+      document.getElementById("ea_email").value = btn.dataset.email || "";
+      document.getElementById("ea_sid").value = btn.dataset.sid || "";
+      document.getElementById("ea_branch").value = btn.dataset.branch || "";
+      document.getElementById("ea_year").value = btn.dataset.year || "";
+      modal.classList.add("is-open");
+    });
+  });
+  document.getElementById("ea_cancel")?.addEventListener("click", closeModal);
+  modal?.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+})();
+</script>
+{% endblock %}

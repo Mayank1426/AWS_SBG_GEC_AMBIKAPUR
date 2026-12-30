@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import empty_state, page_hero %}
+
+{% block title %}Leaderboard – {{ site.site_name }} {{ site.college_name }}{% endblock %}
+
+{% block content %}
+{{ page_hero(
+  'Community Rankings',
+  'Student Leaderboard',
+  'Celebrating active learners, workshop participants, contributors, and cloud builders across ' ~ site.college_name ~ '.',
+  'Leaderboard'
+) }}
+
+<div class="container">
+  {% if entries %}
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title-group">
+          <span class="card-icon icon-amber">{{ icon('trophy') }}</span>
+          <h2>Active Builder Rankings</h2>
+        </div>
+        <div class="search-input-wrap">
+          {{ icon('search') }}
+          <input type="search" class="form-control" placeholder="Find student..." data-live-search="[data-search-item]" data-empty-target="#lbSearchEmpty" aria-label="Search leaderboard">
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Student</th>
+              <th>Branch &amp; Year</th>
+              <th>Events</th>
+              <th>Progress</th>
+              <th>Points</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% set max_pts = top_points if top_points > 0 else 1 %}
+            {% for row in entries %}
+              {% set pct = ((row.points / max_pts) * 100) | round | int %}
+              <tr data-search-item data-search-text="{{ row.full_name }} {{ row.branch }} {{ row.year_of_study }}">
+                <td>
+                  <span class="lb-rank lb-rank-{{ loop.index }}">{{ loop.index }}</span>
+                </td>
+                <td>
+                  <strong>{{ row.full_name }}</strong>
+                  {% if row.member_type == 'founding' %}
+                    <span class="badge badge-purple" style="margin-left:6px;">Founding</span>
+                  {% endif %}
+                </td>
+                <td>{{ row.branch | branch_short }} · {{ row.year_of_study }}</td>
+                <td>{{ row.events_attended }}</td>
+                <td style="min-width:140px;">
+                  <div class="lb-bar"><span class="bar-{{ ((loop.index0 % 5) + 1) }}" style="width:{{ pct }}%;"></span></div>
+                </td>
+                <td><strong>{{ row.points }} Pts</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div id="lbSearchEmpty" style="display:none;margin-top:16px;">
+        {{ empty_state('No Matching Student', 'Try searching with a different name or branch.', 'search', compact=true) }}
+      </div>
+    </div>
+  {% else %}
+    {{ empty_state(
+      'Rankings Have Not Started Yet',
+      'We do not display placeholder scores. Real student rankings will appear here automatically once members join and earn points through SBG activities.',
+      'trophy',
+      'Join as Founding Member',
+      url_for('membership.join')
+    ) }}
+  {% endif %}
+</div>
+{% endblock %}

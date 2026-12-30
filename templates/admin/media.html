@@ -1,0 +1,149 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'components/icons.html' import icon %}
+{% from 'components/macros.html' import image_slot %}
+
+{% block title %}Media Manager{% endblock %}
+{% block page_title %}Media Manager{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Media Manager</h1>
+    <p>Upload, organize, replace, and assign authentic SBG photos. Allowed formats: PNG, JPG, JPEG, WEBP, GIF.</p>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div class="card-title-group">
+      <span class="card-icon icon-purple">{{ icon('upload') }}</span>
+      <h2>Upload New Image</h2>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('admin.media_upload') }}" enctype="multipart/form-data" data-loading>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label" for="m_title">Title <span class="req">*</span></label>
+        <input id="m_title" name="title" class="form-control" required placeholder="e.g. GEC Ambikapur Campus">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="m_cat">Category</label>
+        <select id="m_cat" name="category" class="form-control">
+          {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="m_event">Link to Event (optional)</label>
+        <select id="m_event" name="event_id" class="form-control">
+          <option value="">— None —</option>
+          {% for ev in events %}
+            <option value="{{ ev.id }}">{{ ev.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="m_file">Image File <span class="req">*</span></label>
+        <input id="m_file" name="image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="form-control" required data-preview-target="#mediaUploadPreview">
+        <img id="mediaUploadPreview" class="upload-preview" alt="Upload preview">
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="m_caption">Description / Caption</label>
+        <input id="m_caption" name="caption" class="form-control" placeholder="Short description of this photo">
+      </div>
+      <div class="form-group full">
+        <label class="toggle-item" style="max-width:260px;">
+          <input type="checkbox" name="is_published" value="1" checked>
+          <span>Visible in public gallery</span>
+        </label>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ icon('upload') }} Upload Image</button>
+  </form>
+</section>
+
+<div class="filter-bar" style="margin-bottom:0;">
+  <div class="filter-pills">
+    <a href="{{ url_for('admin.media_manager') }}" class="filter-pill{% if not category_filter %} is-active{% endif %}">All ({{ media_items | length }})</a>
+    {% for cat in categories %}
+      <a href="{{ url_for('admin.media_manager', category=cat) }}" class="filter-pill{% if category_filter == cat %} is-active{% endif %}">{{ cat }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if media_items %}
+  <section class="media-admin-grid">
+    {% for m in media_items %}
+      <article class="card media-admin-card">
+        {{ image_slot(m.image_path, m.title, m.title, 'image', 'ratio-16x9') }}
+        <div class="media-admin-body">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span class="badge badge-purple">{{ m.category }}</span>
+            <span class="badge {% if m.is_published %}badge-green{% else %}badge-slate{% endif %}">{{ 'Public' if m.is_published else 'Hidden' }}</span>
+          </div>
+          <h3>{{ m.title }}</h3>
+          <div class="media-admin-path">{{ m.image_path }}</div>
+          {% if settings.campus_image_path == m.image_path %}
+            <span class="badge badge-blue">Used as Campus Hero</span>
+          {% endif %}
+          {% if settings.site_logo_path == m.image_path %}
+            <span class="badge badge-amber">Used as Website Logo</span>
+          {% endif %}
+
+          <details style="margin-top:4px;">
+            <summary style="cursor:pointer;font-size:0.8rem;font-weight:700;color:var(--purple-600);">Edit / Replace Image</summary>
+            <form method="post" action="{{ url_for('admin.media_edit', media_id=m.id) }}" enctype="multipart/form-data" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input name="title" class="form-control" value="{{ m.title }}" required>
+              <input name="caption" class="form-control" value="{{ m.caption or '' }}" placeholder="Caption">
+              <select name="category" class="form-control">
+                {% for cat in categories %}
+                  <option value="{{ cat }}"{% if m.category == cat %} selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+              </select>
+              <select name="event_id" class="form-control">
+                <option value="">— No linked event —</option>
+                {% for ev in events %}
+                  <option value="{{ ev.id }}"{% if m.event_id == ev.id %} selected{% endif %}>{{ ev.title }}</option>
+                {% endfor %}
+              </select>
+              <input name="sort_order" type="number" class="form-control" value="{{ m.sort_order }}" placeholder="Order">
+              <label style="font-size:0.78rem;display:flex;align-items:center;gap:6px;">
+                <input type="checkbox" name="is_published" value="1"{% if m.is_published %} checked{% endif %}> Public gallery
+              </label>
+              <label style="font-size:0.76rem;color:var(--text-muted);">Replace file (updates all pages using this photo):</label>
+              <input name="replacement_image" type="file" accept="image/*" class="form-control">
+              <button type="submit" class="btn btn-primary btn-xs">Save Changes</button>
+            </form>
+          </details>
+
+          <div class="row-actions" style="margin-top:auto;padding-top:8px;">
+            <form method="post" action="{{ url_for('admin.media_assign', media_id=m.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="target" value="campus_image_path">
+              <button type="submit" class="btn btn-outline btn-xs">Set Hero</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.media_assign', media_id=m.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="target" value="site_logo_path">
+              <button type="submit" class="btn btn-outline btn-xs">Set Logo</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.media_delete', media_id=m.id) }}"
+                  data-confirm="Delete '{{ m.title }}' permanently? Any public section using it will fall back to its placeholder."
+                  data-confirm-title="Delete Image" data-confirm-btn="Delete">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }} Delete</button>
+            </form>
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="card" style="text-align:center;color:var(--text-muted);padding:34px;">
+    No real images uploaded yet. Upload your first campus, event, or community photo above.
+  </section>
+{% endif %}
+{% endblock %}

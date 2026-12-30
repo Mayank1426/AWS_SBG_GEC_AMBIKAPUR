@@ -1,0 +1,199 @@
+"""Shared helpers, validators, and reusable database queries across blueprints."""
+
+import re
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlparse
+
+from flask import current_app
+
+from db import query_all, query_one
+
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+PHONE_RE = re.compile(r"^[0-9+\-\s()]{7,20}$")
+
+BRANCH_CHOICES = (
+    "Computer Science & Engineering (CSE)",
+    "Electronics & Telecommunication (ETC)",
+    "Electrical Engineering (EE)",
+    "Mechanical Engineering (ME)",
+    "Civil Engineering (CE)",
+    "Mining Engineering",
+    "Other",
+)
+
+YEAR_CHOICES = ("1st Year", "2nd Year", "3rd Year", "4th Year")
+
+EXPERIENCE_CHOICES = (
+    ("beginner", "Beginner — New to AWS & Cloud"),
+    ("intermediate", "Intermediate — Used core AWS services"),
+    ("advanced", "Advanced — Built or deployed cloud projects"),
+)
+
+
+def get_site_settings() -> dict[str, str]:
+    """Load all website_settings rows as a flat key -> value dict."""
+    rows = query_all("SELECT setting_key, setting_value FROM website_settings")
+    return {row["setting_key"]: row["setting_value"] for row in rows}
+
+
+def get_community_stats() -> dict:
+    """Compute real database-driven homepage statistics with zero fabricated numbers."""
+    founding_count = query_one(
+        "SELECT COUNT(*) AS total FROM members WHERE member_type = 'founding' AND status = 'active'"
+    )["total"]
+    events_count = query_one(
+        "SELECT COUNT(*) AS total FROM events WHERE status IN ('completed', 'ongoing', 'upcoming')"
+    )["total"]
+    completed_events_count = query_one(
+        "SELECT COUNT(*) AS total FROM events WHERE status = 'completed'"
+    )["total"]
+    certificates_count = query_one(
+        "SELECT COUNT(*) AS total FROM certificates WHERE status = 'issued'"
+    )["total"]
+    top_student = query_one(
+        """
+        SELECT m.full_name, m.branch, m.year_of_study, l.points, l.events_attended
+        FROM leaderboard l
+        JOIN members m ON m.id = l.member_id
+        WHERE m.status = 'active' AND l.is_visible = 1
+        ORDER BY l.points DESC, l.events_attended DESC, m.full_name ASC
+        LIMIT 1
+        """
+    )
+    return {
+        "founding_members": founding_count,
+        "events_conducted": completed_events_count,
+        "total_events": events_count,
+        "certificates_issued": certificates_count,
+        "top_student": top_student,
+    }
+
+
+def get_leaderboard_entries(limit: int | None = None) -> list:
+    """Return active leaderboard rows ordered by points and events attended."""
+    sql = """
+        SELECT m.id AS member_id, m.full_name, m.branch, m.year_of_study,
+               m.member_type, m.avatar_path,
+               l.points, l.events_attended, l.badges_count, l.contributions_note
+        FROM leaderboard l
+        JOIN members m ON m.id = l.member_id
+        WHERE m.status = 'active' AND l.is_visible = 1
+        ORDER BY l.points DESC, l.events_attended DESC, m.full_name ASC
+    """
+    params: tuple = ()
+    if limit is not None:
+        sql += " LIMIT ?"
+        params = (limit,)
+    return query_all(sql, params)
+
+
+def static_asset_exists(relative_path: str | None) -> bool:
+    """Safely verify that a DB-stored relative static path resolves to a real file inside static/."""
+    if not relative_path:
+        return False
+    cleaned = relative_path.strip().lstrip("/").replace("\\", "/")
+    if cleaned.startswith("static/"):
+        cleaned = cleaned[len("static/") :]
+    static_root = Path(current_app.config["STATIC_DIR"]).resolve()
+    try:
+        candidate = (static_root / cleaned).resolve()
+        candidate.relative_to(static_root)
+    except (OSError, ValueError):
+        return False
+    return candidate.is_file()
+
+
+def normalize_static_path(relative_path: str | None) -> str:
+    """Normalize a stored static asset path for Flask's url_for('static', filename=...)."""
+    if not relative_path:
+        return ""
+    cleaned = relative_path.strip().lstrip("/").replace("\\", "/")
+    if cleaned.startswith("static/"):
+        cleaned = cleaned[len("static/") :]
+    return cleaned
+
+
+def is_valid_email(value: str) -> bool:
+    return bool(value and EMAIL_RE.match(value.strip()))
+
+
+def normalize_email(value: str | None) -> str:
+    """Trim and lowercase email addresses consistently for matching and storage."""
+    return (value or "").strip().lower()
+
+
+def normalize_student_id(value: str | None) -> str:
+    """Trim, collapse whitespace, and uppercase student/enrollment IDs."""
+    return re.sub(r"\s+", "", (value or "").strip()).upper()
+
+
+def is_valid_phone(value: str) -> bool:
+    if not value or not PHONE_RE.match(value.strip()):
+        return False
+    digits = re.sub(r"\D", "", value)
+    return 10 <= len(digits) <= 15
+
+
+def generate_application_code(app_id: int, year: str | None = None) -> str:
+    """Format a deterministic unique application identifier (e.g. APP-2026-0001)."""
+    yr = (year or str(datetime.now().year))[:4]
+    return f"APP-{yr}-{app_id:04d}"
+
+
+def generate_member_code(conn, member_type: str = "founding", year: str | None = None) -> str:
+    """Generate the next unique immutable member code inside an active SQLite transaction."""
+    prefix = "FM" if member_type == "founding" else "CM"
+    yr = (year or str(datetime.now().year))[:4]
+    pattern = f"SBG-{prefix}-{yr}-%"
+    rows = conn.execute(
+        "SELECT member_code FROM members WHERE member_code LIKE ?",
+        (pattern,),
+    ).fetchall()
+    max_seq = 0
+    for row in rows:
+        parts = (row[0] or "").split("-")
+        if len(parts) == 4 and parts[3].isdigit():
+            max_seq = max(max_seq, int(parts[3]))
+    return f"SBG-{prefix}-{yr}-{max_seq + 1:04d}"
+
+
+def is_valid_url(value: str) -> bool:
+    if not value:
+        return True
+    parsed = urlparse(value.strip())
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def format_display_date(value: str | None, fmt: str = "%d %b %Y") -> str:
+    """Format ISO date strings cleanly for display; pass through if already formatted."""
+    if not value:
+        return ""
+    raw = str(value).strip()
+    for pattern in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            return datetime.strptime(raw[:19], pattern).strftime(fmt)
+        except ValueError:
+            continue
+    return raw
+
+
+def branch_short(branch: str | None) -> str:
+    """Extract concise branch abbreviation like 'CSE' from full label."""
+    if not branch:
+        return ""
+    match = re.search(r"\(([^)]+)\)", branch)
+    return match.group(1) if match else branch
+
+
+def clean_form_text(form, key: str, max_len: int = 500) -> str:
+    """Trim and bound a text form input."""
+    return (form.get(key) or "").strip()[:max_len]
+
+
+def get_event_registration_count(event_id: int) -> int:
+    row = query_one(
+        "SELECT COUNT(*) AS total FROM event_registrations WHERE event_id = ? AND status != 'cancelled'",
+        (event_id,),
+    )
+    return row["total"] if row else 0

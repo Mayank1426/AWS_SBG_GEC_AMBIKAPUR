@@ -1,0 +1,156 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Generate Certificate{% endblock %}
+{% block page_title %}Generate Certificate{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Generate Individual Certificate</h1>
+    <p>Select an active template and eligible recipient, preview the exact ReportLab PDF, then confirm issuance.</p>
+  </div>
+  <div class="admin-actions-row">
+    <a href="{{ url_for('admin.certificate_bulk') }}" class="btn btn-outline btn-sm">Bulk Generate</a>
+    <a href="{{ url_for('admin.certificates_list') }}" class="btn btn-outline btn-sm">Back to Records</a>
+  </div>
+</div>
+
+{% if not templates %}
+  <section class="card" style="text-align:center;padding:32px;">
+    <h3>No Active Templates Available</h3>
+    <p style="color:var(--text-secondary);margin:8px 0 16px;">Upload and activate your original Canva template first.</p>
+    <a href="{{ url_for('admin.certificates_list') }}" class="btn btn-primary btn-sm">Upload Template</a>
+  </section>
+{% else %}
+<section class="admin-split">
+  <div class="card">
+    <form method="post" action="{{ url_for('admin.certificate_generate') }}" id="singleGenForm" data-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="gen_cat">Certificate Category <span class="req">*</span></label>
+          <select id="gen_cat" name="category" class="form-control" required>
+            {% for key, label in categories %}
+              <option value="{{ key }}"{% if selected_category == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="gen_tpl">Template <span class="req">*</span></label>
+          {% set ns = namespace(matched=false) %}
+          <select id="gen_tpl" name="template_id" class="form-control" required>
+            {% for tpl in templates %}
+              {% set pick = (not ns.matched) and (tpl.category == selected_category) %}
+              {% if pick %}{% set ns.matched = true %}{% endif %}
+              <option value="{{ tpl.id }}" data-cat="{{ tpl.category }}"{% if pick %} selected{% endif %}>{{ tpl.name }} ({{ tpl.width_px }}×{{ tpl.height_px }}px)</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="gen_mem">Select Approved Founding Member</label>
+          <select id="gen_mem" name="member_id" class="form-control">
+            <option value="">— Choose an approved Founding Member —</option>
+            {% for m in members %}
+              <option value="{{ m.id }}" data-name="{{ m.full_name }}" data-code="{{ m.member_code }}" data-email="{{ m.email }}"{% if selected_member_id == m.id %} selected{% endif %}>
+                {{ m.full_name }} ({{ m.member_code }} · {{ m.branch | branch_short }})
+              </option>
+            {% endfor %}
+          </select>
+          <span class="form-hint">Founding Member certificates strictly require an approved active Founding Member.</span>
+        </div>
+        <div class="form-group" id="customNameWrap" style="display:none;">
+          <label class="form-label" for="gen_rname">Recipient Name (non-member events)</label>
+          <input id="gen_rname" name="recipient_name" class="form-control" placeholder="Full name on certificate">
+        </div>
+        <div class="form-group" id="customEmailWrap" style="display:none;">
+          <label class="form-label" for="gen_remail">Recipient Email</label>
+          <input id="gen_remail" name="recipient_email" type="email" class="form-control" placeholder="student@example.com">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="gen_date">Issue Date <span class="req">*</span></label>
+          <input id="gen_date" name="issue_date" type="date" class="form-control" required value="{{ today }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="gen_ev">Linked Event (optional)</label>
+          <select id="gen_ev" name="event_id" class="form-control">
+            <option value="">— None —</option>
+            {% for ev in events %}
+              <option value="{{ ev.id }}"{% if selected_event_id == ev.id %} selected{% endif %}>{{ ev.title }} ({{ ev.event_date | fmt_date }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="gen_desc">Custom Description / Citation (optional)</label>
+          <input id="gen_desc" name="description" class="form-control" placeholder="Used only if Description field is enabled on the template">
+        </div>
+        <div class="form-group full">
+          <label class="toggle-item" style="max-width:360px;">
+            <input type="checkbox" name="allow_reissue" value="1">
+            <span>Allow reissue (regenerate PDF keeping same ID)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="row-actions" style="margin-top:18px;">
+        <button type="button" class="btn btn-outline btn-sm" id="btnPreviewPdf">{{ icon('eye') }} Preview PDF First</button>
+        <button type="submit" class="btn btn-primary btn-sm"
+                onclick="return confirm('Confirm and issue this official PDF certificate?');">
+          {{ icon('award') }} Generate &amp; Issue PDF
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Live PDF Preview</h2></div>
+    <p class="form-hint" style="margin-bottom:10px;">
+      Preview renders directly from ReportLab using your saved template coordinates. Nothing is saved to SQLite until you click <strong>Generate &amp; Issue PDF</strong>.
+    </p>
+    <iframe id="pdfPreviewFrame" title="Certificate PDF Preview"
+            style="width:100%;height:380px;border:1px solid var(--border-strong);border-radius:12px;background:#f8fafc;"></iframe>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const catSel = document.getElementById("gen_cat");
+  const tplSel = document.getElementById("gen_tpl");
+  const memSel = document.getElementById("gen_mem");
+  const nameWrap = document.getElementById("customNameWrap");
+  const emailWrap = document.getElementById("customEmailWrap");
+  const btnPrev = document.getElementById("btnPreviewPdf");
+  const frame = document.getElementById("pdfPreviewFrame");
+  if (!catSel || !tplSel || !frame) return;
+
+  const toggleCustom = () => {
+    const isFm = catSel.value === "founding_member";
+    if (nameWrap) nameWrap.style.display = isFm ? "none" : "";
+    if (emailWrap) emailWrap.style.display = isFm ? "none" : "";
+  };
+
+  const loadPreview = () => {
+    const tplId = tplSel.value;
+    if (!tplId) return;
+    const opt = memSel.options[memSel.selectedIndex];
+    const customName = (document.getElementById("gen_rname")?.value || "").trim();
+    const name = customName || opt?.dataset?.name || "Sample Student Name";
+    const code = opt?.dataset?.code || "";
+    const dateVal = document.getElementById("gen_date").value || "";
+    const desc = document.getElementById("gen_desc").value || "";
+    const params = new URLSearchParams({ name, member_code: code, issue_date: dateVal, description: desc });
+    frame.src = `/admin/certificates/templates/${tplId}/preview.pdf?${params.toString()}`;
+  };
+
+  catSel.addEventListener("change", toggleCustom);
+  if (btnPrev) btnPrev.addEventListener("click", loadPreview);
+  tplSel.addEventListener("change", loadPreview);
+  memSel.addEventListener("change", loadPreview);
+  toggleCustom();
+  loadPreview();
+})();
+</script>
+{% endblock %}
