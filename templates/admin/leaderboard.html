@@ -9,56 +9,102 @@
 <div class="admin-page-head">
   <div>
     <h1>Leaderboard Management</h1>
-    <p>Assign genuine participation points and control visibility for active community members.</p>
+    <p>Create entries for new or existing students, edit scores &amp; badges, control public visibility, and sync directly with SQLite.</p>
   </div>
 </div>
 
-<section class="card">
-  <div class="card-head"><h2>Add or Update Member Score</h2></div>
-  {% if available_members or entries %}
-    <form method="post" action="{{ url_for('admin.leaderboard_save') }}" data-loading>
+<section class="admin-split">
+  {# Existing Member Score Form (also supports 1-click Edit prefill) #}
+  <div class="card">
+    <div class="card-head">
+      <h2 id="lbFormTitle">{% if edit_item %}Edit Ranking: {{ edit_item.full_name }}{% else %}Update Existing Member Score{% endif %}</h2>
+      {% if edit_item %}
+        <a href="{{ url_for('admin.leaderboard_list') }}" class="btn btn-outline btn-xs">Clear</a>
+      {% endif %}
+    </div>
+    {% if available_members or entries %}
+      <form method="post" action="{{ url_for('admin.leaderboard_save') }}" id="lbScoreForm" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label class="form-label" for="lb_mem">Member <span class="req">*</span></label>
+            <select id="lb_mem" name="member_id" class="form-control" required>
+              <option value="">Select member...</option>
+              {% for m in available_members %}
+                <option value="{{ m.id }}"{% if edit_item and edit_item.member_id == m.id %} selected{% endif %}>{{ m.full_name }} ({{ m.branch | branch_short }}, {{ m.year_of_study }})</option>
+              {% endfor %}
+              {% for e in entries %}
+                <option value="{{ e.member_id }}"{% if edit_item and edit_item.member_id == e.member_id %} selected{% endif %}>{{ e.full_name }} — Current: {{ e.points }} pts</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="lb_pts">Points <span class="req">*</span></label>
+            <input id="lb_pts" name="points" type="number" min="0" class="form-control" required value="{{ edit_item.points if edit_item else 0 }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="lb_ev">Events Attended</label>
+            <input id="lb_ev" name="events_attended" type="number" min="0" class="form-control" value="{{ edit_item.events_attended if edit_item else 0 }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="lb_bd">Badges Count</label>
+            <input id="lb_bd" name="badges_count" type="number" min="0" class="form-control" value="{{ edit_item.badges_count if edit_item else 0 }}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="lb_note">Contribution Note</label>
+            <input id="lb_note" name="contributions_note" class="form-control" value="{{ edit_item.contributions_note if edit_item else '' }}" placeholder="e.g. Hosted Cloud 101 session">
+          </div>
+          <div class="form-group full">
+            <label class="toggle-item" style="max-width:280px;">
+              <input id="lb_vis" type="checkbox" name="is_visible" value="1"{% if not edit_item or edit_item.is_visible %} checked{% endif %}>
+              <span>Visible on public leaderboard</span>
+            </label>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ icon('check-circle') }} Save Ranking</button>
+      </form>
+    {% else %}
+      <p style="color:var(--text-muted);font-size:0.86rem;">No members in the database yet. Use <strong>Create New Student &amp; Score</strong> on the right to add your first real entry right away.</p>
+    {% endif %}
+  </div>
+
+  {# Direct Create New Student + Leaderboard Entry Form #}
+  <div class="card">
+    <div class="card-head"><h2>Create New Student &amp; Score</h2></div>
+    <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:10px;">
+      Add a real student who isn't listed yet — creates their community member record and leaderboard ranking together.
+    </p>
+    <form method="post" action="{{ url_for('admin.leaderboard_create_member') }}" data-loading>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-grid">
+        <div class="form-group"><label class="form-label">Full Name <span class="req">*</span></label><input name="full_name" class="form-control" required placeholder="Student full name"></div>
+        <div class="form-group"><label class="form-label">Email <span class="req">*</span></label><input name="email" type="email" class="form-control" required placeholder="student@college.edu"></div>
         <div class="form-group">
-          <label class="form-label" for="lb_mem">Member <span class="req">*</span></label>
-          <select id="lb_mem" name="member_id" class="form-control" required>
-            <option value="">Select member...</option>
-            {% for m in available_members %}
-              <option value="{{ m.id }}">{{ m.full_name }} ({{ m.branch | branch_short }}, {{ m.year_of_study }})</option>
-            {% endfor %}
-            {% for e in entries %}
-              <option value="{{ e.member_id }}">{{ e.full_name }} — Current: {{ e.points }} pts</option>
-            {% endfor %}
+          <label class="form-label">Branch</label>
+          <select name="branch" class="form-control">
+            {% for b in branches %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label" for="lb_pts">Points <span class="req">*</span></label>
-          <input id="lb_pts" name="points" type="number" min="0" class="form-control" required value="0">
+          <label class="form-label">Year</label>
+          <select name="year_of_study" class="form-control">
+            {% for y in years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}
+          </select>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="lb_ev">Events Attended</label>
-          <input id="lb_ev" name="events_attended" type="number" min="0" class="form-control" value="0">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="lb_bd">Badges Count</label>
-          <input id="lb_bd" name="badges_count" type="number" min="0" class="form-control" value="0">
-        </div>
+        <div class="form-group"><label class="form-label">Points <span class="req">*</span></label><input name="points" type="number" min="0" class="form-control" required value="0"></div>
+        <div class="form-group"><label class="form-label">Events Attended</label><input name="events_attended" type="number" min="0" class="form-control" value="0"></div>
+        <div class="form-group"><label class="form-label">Badges</label><input name="badges_count" type="number" min="0" class="form-control" value="0"></div>
+        <div class="form-group"><label class="form-label">Note</label><input name="contributions_note" class="form-control" placeholder="Contribution note"></div>
         <div class="form-group full">
-          <label class="form-label" for="lb_note">Contribution Note</label>
-          <input id="lb_note" name="contributions_note" class="form-control" placeholder="e.g. Hosted Cloud 101 session">
-        </div>
-        <div class="form-group full">
-          <label class="toggle-item" style="max-width:260px;">
+          <label class="toggle-item" style="max-width:280px;">
             <input type="checkbox" name="is_visible" value="1" checked>
             <span>Visible on public leaderboard</span>
           </label>
         </div>
       </div>
-      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">Save Ranking</button>
+      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">{{ icon('plus') }} Add to Leaderboard</button>
     </form>
-  {% else %}
-    <p style="color:var(--text-muted);font-size:0.88rem;">Approve members first before adding leaderboard scores (no fake entries allowed).</p>
-  {% endif %}
+  </div>
 </section>
 
 <section class="card">
@@ -71,31 +117,71 @@
   </div>
   <div class="admin-table-wrap">
     <table class="admin-table">
-      <thead><tr><th>Rank</th><th>Member</th><th>Branch</th><th>Events</th><th>Points</th><th>Visible</th><th>Action</th></tr></thead>
+      <thead><tr><th>Rank</th><th>Member</th><th>Branch</th><th>Events</th><th>Badges</th><th>Points</th><th>Visible</th><th>Actions</th></tr></thead>
       <tbody>
         {% if entries %}
           {% for e in entries %}
             <tr data-lb-row data-search-text="{{ e.full_name }} {{ e.branch }}">
               <td><span class="lb-rank lb-rank-{{ loop.index }}">{{ loop.index }}</span></td>
-              <td><strong>{{ e.full_name }}</strong><div style="font-size:0.74rem;color:var(--text-muted);">{{ e.contributions_note }}</div></td>
+              <td><strong>{{ e.full_name }}</strong><div style="font-size:0.74rem;color:var(--text-muted);">{{ e.contributions_note or '' }}</div></td>
               <td>{{ e.branch | branch_short }} · {{ e.year_of_study }}</td>
               <td>{{ e.events_attended }}</td>
+              <td>{{ e.badges_count }}</td>
               <td><strong>{{ e.points }} Pts</strong></td>
               <td><span class="badge {% if e.is_visible %}badge-green{% else %}badge-slate{% endif %}">{{ 'Public' if e.is_visible else 'Hidden' }}</span></td>
               <td>
-                <form method="post" action="{{ url_for('admin.leaderboard_delete', entry_id=e.id) }}"
-                      data-confirm="Remove {{ e.full_name }} from leaderboard?" data-confirm-title="Remove Entry" data-confirm-btn="Remove">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
-                </form>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-outline btn-xs"
+                          data-edit-lb
+                          data-member-id="{{ e.member_id }}"
+                          data-name="{{ e.full_name }}"
+                          data-points="{{ e.points }}"
+                          data-events="{{ e.events_attended }}"
+                          data-badges="{{ e.badges_count }}"
+                          data-note="{{ e.contributions_note or '' }}"
+                          data-visible="{{ e.is_visible }}">
+                    {{ icon('edit') }} Edit
+                  </button>
+                  <form method="post" action="{{ url_for('admin.leaderboard_toggle', entry_id=e.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline btn-xs">{{ 'Hide' if e.is_visible else 'Show' }}</button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin.leaderboard_delete', entry_id=e.id) }}"
+                        data-confirm="Remove {{ e.full_name }} from leaderboard?" data-confirm-title="Remove Entry" data-confirm-btn="Remove">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs">{{ icon('trash') }}</button>
+                  </form>
+                </div>
               </td>
             </tr>
           {% endfor %}
         {% else %}
-          {{ empty_row(7, 'No leaderboard entries yet.') }}
+          {{ empty_row(8, 'No leaderboard entries yet.') }}
         {% endif %}
       </tbody>
     </table>
   </div>
 </section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const form = document.getElementById("lbScoreForm");
+  if (!form) return;
+  document.querySelectorAll("[data-edit-lb]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("lb_mem").value = btn.dataset.memberId || "";
+      document.getElementById("lb_pts").value = btn.dataset.points || "0";
+      document.getElementById("lb_ev").value = btn.dataset.events || "0";
+      document.getElementById("lb_bd").value = btn.dataset.badges || "0";
+      document.getElementById("lb_note").value = btn.dataset.note || "";
+      document.getElementById("lb_vis").checked = btn.dataset.visible === "1";
+      const title = document.getElementById("lbFormTitle");
+      if (title) title.textContent = "Edit Ranking: " + (btn.dataset.name || "");
+      form.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  });
+})();
+</script>
 {% endblock %}

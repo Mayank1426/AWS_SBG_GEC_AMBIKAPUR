@@ -92,6 +92,14 @@
             {{ icon('trophy') }}<span>Leaderboard</span>
           </a>
         {% endif %}
+        {% if has_permission(current_admin, 'manage_messages') %}
+          <a href="{{ url_for('admin.messages_list') }}" class="sidebar-link{% if ep.startswith('admin.messages') %} is-active{% endif %}">
+            {{ icon('mail') }}<span>Feedback Messages</span>
+            {% if unread_messages_count and unread_messages_count > 0 %}
+              <span class="sidebar-badge">{{ unread_messages_count }}</span>
+            {% endif %}
+          </a>
+        {% endif %}
 
         {% if has_permission(current_admin, 'manage_admins') or has_permission(current_admin, 'manage_settings') or has_permission(current_admin, 'view_logs') or has_permission(current_admin, 'manage_backups') %}
           <span class="sidebar-group-label">System</span>
@@ -176,6 +184,14 @@
       </header>
 
       <main class="admin-content">
+        {% if is_ephemeral_storage %}
+          <div class="info-box info-box-amber" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <span><strong>Temporary Storage Notice:</strong> This host is running without a persistent disk, so SQLite changes &amp; uploads reset when the server restarts or redeploys. Download backups regularly or attach a Persistent Disk at <code>/var/data</code> (<code>DATA_DIR=/var/data/app_data</code>).</span>
+            {% if has_permission(current_admin, 'manage_backups') %}
+              <a href="{{ url_for('admin.backup_page') }}" class="btn btn-outline btn-xs">Backup &amp; Restore</a>
+            {% endif %}
+          </div>
+        {% endif %}
         {{ admin_flash() }}
         {% block content %}{% endblock %}
       </main>

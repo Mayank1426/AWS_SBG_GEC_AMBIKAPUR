@@ -94,7 +94,7 @@ def website_content():
 
         updates["hero_slider_enabled"] = "1" if request.form.get("hero_slider_enabled") == "1" else "0"
         updates["hero_slider_show_controls"] = "1" if request.form.get("hero_slider_show_controls") == "1" else "0"
-        updates["hero_slider_mode"] = slider_mode if slider_mode in VALID_SLIDER_MODES else "card"
+        updates["hero_slider_mode"] = slider_mode if slider_mode in VALID_SLIDER_MODES else "background"
         updates["hero_slider_category"] = slider_cat if slider_cat in MEDIA_CATEGORIES else ""
         updates["hero_slider_limit"] = _clamp_int("hero_slider_limit", 5, 1, 20)
         updates["hero_slider_interval"] = _clamp_int("hero_slider_interval", 4, 2, 30)

@@ -59,6 +59,12 @@
       {% if has_permission(current_admin, 'manage_certificates') %}
         <a href="{{ url_for('admin.certificates_list') }}" class="admin-quick-tile qt-indigo">{{ icon('award') }}<span>Certificates</span></a>
       {% endif %}
+      {% if has_permission(current_admin, 'manage_leaderboard') %}
+        <a href="{{ url_for('admin.leaderboard_list') }}" class="admin-quick-tile qt-lavender">{{ icon('trophy') }}<span>Leaderboard</span></a>
+      {% endif %}
+      {% if has_permission(current_admin, 'manage_messages') %}
+        <a href="{{ url_for('admin.messages_list') }}" class="admin-quick-tile qt-peach">{{ icon('mail') }}<span>Feedback Messages</span></a>
+      {% endif %}
     </div>
   </section>
 
@@ -83,7 +89,13 @@
       </div>
       <div class="detail-item" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);">
         <dt style="color:rgba(235,232,255,0.7);">Unread Messages</dt>
-        <dd style="color:#fff;">{{ stats.unread_messages }}</dd>
+        <dd style="color:#fff;">
+          {% if has_permission(current_admin, 'manage_messages') %}
+            <a href="{{ url_for('admin.messages_list', status='unread') }}" style="color:#fff;text-decoration:underline;">{{ stats.unread_messages }}</a>
+          {% else %}
+            {{ stats.unread_messages }}
+          {% endif %}
+        </dd>
       </div>
     </dl>
   </section>
@@ -170,7 +182,7 @@
               </tr>
             {% endfor %}
           {% else %}
-            {{ empty_row(4, 'No certificates issued yet (automation comes in Phase 5).') }}
+            {{ empty_row(4, 'No certificates issued yet.') }}
           {% endif %}
         </tbody>
       </table>

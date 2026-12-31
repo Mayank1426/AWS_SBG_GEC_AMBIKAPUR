@@ -1,11 +1,21 @@
-"""Admin community management routes: Announcements, Resources, Team, Leaderboard."""
+"""Admin community management routes: Announcements, Resources, Team, Leaderboard, Feedback Messages."""
+
+import sqlite3
 
 from flask import flash, redirect, render_template, request, url_for
 
-from db import execute_db, query_all, query_one
+from db import execute_db, get_db, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import get_media_choices, log_activity
-from routes.helpers import clean_form_text, is_valid_email, is_valid_url
+from routes.helpers import (
+    BRANCH_CHOICES,
+    YEAR_CHOICES,
+    clean_form_text,
+    generate_member_code,
+    is_valid_email,
+    is_valid_url,
+    normalize_email,
+)
 from security import permission_required
 
 
@@ -255,8 +265,9 @@ def team_delete(member_id: int):
 
 # ---------- Leaderboard Management ----------
 @admin_bp.route("/leaderboard")
+@admin_bp.route("/leaderboard/<int:entry_id>/edit")
 @permission_required("manage_leaderboard")
-def leaderboard_list():
+def leaderboard_list(entry_id: int | None = None):
     entries = query_all(
         """
         SELECT l.*, m.full_name, m.email, m.branch, m.year_of_study, m.member_type, m.status AS member_status
@@ -273,10 +284,22 @@ def leaderboard_list():
         ORDER BY full_name ASC
         """
     )
+    edit_item = query_one(
+        """
+        SELECT l.*, m.full_name, m.email, m.branch, m.year_of_study
+        FROM leaderboard l
+        JOIN members m ON m.id = l.member_id
+        WHERE l.id = ?
+        """,
+        (entry_id,),
+    ) if entry_id else None
     return render_template(
         "admin/leaderboard.html",
         entries=entries,
         available_members=available_members,
+        edit_item=edit_item,
+        branches=BRANCH_CHOICES,
+        years=YEAR_CHOICES,
     )
 
 
@@ -323,6 +346,100 @@ def leaderboard_save():
     return redirect(url_for("admin.leaderboard_list"))
 
 
+@admin_bp.route("/leaderboard/create-member", methods=("POST",))
+@permission_required("manage_leaderboard")
+def leaderboard_create_member():
+    """Create a real community member and their initial leaderboard entry atomically."""
+    full_name = " ".join(clean_form_text(request.form, "full_name", 120).split())
+    email = normalize_email(clean_form_text(request.form, "email", 180))
+    branch = clean_form_text(request.form, "branch", 100) or "Other"
+    year_of_study = clean_form_text(request.form, "year_of_study", 20) or "1st Year"
+    points_raw = clean_form_text(request.form, "points", 10)
+    events_raw = clean_form_text(request.form, "events_attended", 10)
+    badges_raw = clean_form_text(request.form, "badges_count", 10)
+    note = clean_form_text(request.form, "contributions_note", 300)
+    is_visible = 1 if request.form.get("is_visible") == "1" else 0
+
+    if len(full_name) < 2 or not is_valid_email(email) or not points_raw.isdigit():
+        flash("Please provide a valid student name, email address, and non-negative points.", "error")
+        return redirect(url_for("admin.leaderboard_list"))
+
+    points = max(0, int(points_raw))
+    events_attended = max(0, int(events_raw)) if events_raw.isdigit() else 0
+    badges_count = max(0, int(badges_raw)) if badges_raw.isdigit() else 0
+
+    conn = get_db()
+    created_new_member = False
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT id, full_name FROM members WHERE LOWER(TRIM(email)) = ? LIMIT 1",
+            (email,),
+        ).fetchone()
+        if existing:
+            member_id = existing["id"]
+            member_name = existing["full_name"]
+        else:
+            member_code = generate_member_code(conn, "community")
+            cur = conn.execute(
+                """
+                INSERT INTO members
+                    (member_code, full_name, email, branch, year_of_study, member_type, status)
+                VALUES (?, ?, ?, ?, ?, 'community', 'active')
+                """,
+                (member_code, full_name, email, branch, year_of_study),
+            )
+            member_id = cur.lastrowid
+            member_name = full_name
+            created_new_member = True
+
+        conn.execute(
+            """
+            INSERT INTO leaderboard (member_id, points, events_attended, badges_count, contributions_note, is_visible, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(member_id) DO UPDATE SET
+                points = excluded.points,
+                events_attended = excluded.events_attended,
+                badges_count = excluded.badges_count,
+                contributions_note = excluded.contributions_note,
+                is_visible = excluded.is_visible,
+                updated_at = datetime('now')
+            """,
+            (member_id, points, events_attended, badges_count, note, is_visible),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        flash("Could not save leaderboard entry due to a duplicate constraint conflict.", "error")
+        return redirect(url_for("admin.leaderboard_list"))
+
+    action = "leaderboard_created" if created_new_member else "leaderboard_updated"
+    log_activity(action, "leaderboard", f"Saved {member_name} with {points} pts (new_member={created_new_member}).")
+    flash(f"Added {member_name} ({points} pts) to the leaderboard.", "success")
+    return redirect(url_for("admin.leaderboard_list"))
+
+
+@admin_bp.route("/leaderboard/<int:entry_id>/toggle", methods=("POST",))
+@permission_required("manage_leaderboard")
+def leaderboard_toggle(entry_id: int):
+    row = query_one(
+        "SELECT l.id, l.is_visible, m.full_name FROM leaderboard l JOIN members m ON m.id = l.member_id WHERE l.id = ?",
+        (entry_id,),
+    )
+    if not row:
+        flash("Leaderboard entry not found.", "error")
+        return redirect(url_for("admin.leaderboard_list"))
+    new_vis = 0 if row["is_visible"] else 1
+    execute_db(
+        "UPDATE leaderboard SET is_visible = ?, updated_at = datetime('now') WHERE id = ?",
+        (new_vis, entry_id),
+    )
+    state = "visible" if new_vis else "hidden"
+    log_activity("leaderboard_updated", "leaderboard", f"Set leaderboard entry for {row['full_name']} to {state}.")
+    flash(f"{row['full_name']} is now {state} on the public leaderboard.", "success")
+    return redirect(url_for("admin.leaderboard_list"))
+
+
 @admin_bp.route("/leaderboard/<int:entry_id>/delete", methods=("POST",))
 @permission_required("manage_leaderboard")
 def leaderboard_delete(entry_id: int):
@@ -335,3 +452,92 @@ def leaderboard_delete(entry_id: int):
         log_activity("leaderboard_removed", "leaderboard", f"Removed {row['full_name']} from leaderboard.")
         flash(f"Removed {row['full_name']} from leaderboard.", "info")
     return redirect(url_for("admin.leaderboard_list"))
+
+
+# ---------- Feedback & Contact Messages Management ----------
+@admin_bp.route("/messages")
+@permission_required("manage_messages")
+def messages_list():
+    status = clean_form_text(request.args, "status", 20).lower()
+    q = clean_form_text(request.args, "q", 120)
+
+    sql = "SELECT * FROM contact_messages WHERE 1=1"
+    params: list = []
+    if status in ("unread", "read", "replied"):
+        sql += " AND status = ?"
+        params.append(status)
+    if q:
+        like = f"%{q}%"
+        sql += " AND (full_name LIKE ? OR email LIKE ? OR subject LIKE ? OR message LIKE ?)"
+        params.extend([like, like, like, like])
+    sql += " ORDER BY CASE status WHEN 'unread' THEN 0 WHEN 'read' THEN 1 ELSE 2 END, created_at DESC, id DESC"
+
+    messages = query_all(sql, tuple(params))
+    counts = {
+        "all": query_one("SELECT COUNT(*) AS c FROM contact_messages")["c"],
+        "unread": query_one("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'unread'")["c"],
+        "read": query_one("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'read'")["c"],
+        "replied": query_one("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'replied'")["c"],
+    }
+    return render_template(
+        "admin/messages.html",
+        messages=messages,
+        counts=counts,
+        status=status,
+        q=q,
+    )
+
+
+@admin_bp.route("/messages/<int:msg_id>/status", methods=("POST",))
+@permission_required("manage_messages")
+def messages_set_status(msg_id: int):
+    new_status = clean_form_text(request.form, "status", 20).lower()
+    if new_status not in ("unread", "read", "replied"):
+        flash("Invalid message status.", "error")
+        return redirect(url_for("admin.messages_list"))
+    row = query_one("SELECT id, full_name, subject FROM contact_messages WHERE id = ?", (msg_id,))
+    if not row:
+        flash("Message not found.", "error")
+        return redirect(url_for("admin.messages_list"))
+    execute_db("UPDATE contact_messages SET status = ? WHERE id = ?", (new_status, msg_id))
+    log_activity("message_status_updated", "messages", f"Marked message #{msg_id} from '{row['full_name']}' as {new_status}.")
+    flash(f"Message from {row['full_name']} marked as {new_status.title()}.", "success")
+    return redirect(url_for("admin.messages_list", status=clean_form_text(request.form, "filter_status", 20)))
+
+
+@admin_bp.route("/messages/<int:msg_id>/delete", methods=("POST",))
+@permission_required("manage_messages")
+def messages_delete(msg_id: int):
+    row = query_one("SELECT id, full_name, subject FROM contact_messages WHERE id = ?", (msg_id,))
+    if row:
+        execute_db("DELETE FROM contact_messages WHERE id = ?", (msg_id,))
+        log_activity("message_deleted", "messages", f"Deleted feedback message #{msg_id} from '{row['full_name']}'.")
+        flash(f"Deleted message from {row['full_name']}.", "info")
+    return redirect(url_for("admin.messages_list"))
+
+
+@admin_bp.route("/messages/bulk-action", methods=("POST",))
+@permission_required("manage_messages")
+def messages_bulk_action():
+    action = clean_form_text(request.form, "bulk_action", 20).lower()
+    ids = [int(x) for x in request.form.getlist("message_ids") if x.isdigit()]
+    if not ids:
+        flash("Select at least one message first.", "info")
+        return redirect(url_for("admin.messages_list"))
+
+    placeholders = ",".join("?" for _ in ids)
+    conn = get_db()
+    if action in ("read", "unread", "replied"):
+        conn.execute(f"UPDATE contact_messages SET status = ? WHERE id IN ({placeholders})", (action, *ids))
+        conn.commit()
+        log_activity("messages_bulk_updated", "messages", f"Marked {len(ids)} message(s) as {action}.")
+        flash(f"Marked {len(ids)} message(s) as {action.title()}.", "success")
+    elif action == "delete":
+        cur = conn.execute(f"DELETE FROM contact_messages WHERE id IN ({placeholders})", tuple(ids))
+        deleted = cur.rowcount
+        conn.commit()
+        log_activity("messages_bulk_deleted", "messages", f"Deleted {deleted} selected message(s).")
+        flash(f"Deleted {deleted} selected message(s).", "info")
+    else:
+        flash("Invalid bulk action requested.", "error")
+    return redirect(url_for("admin.messages_list"))

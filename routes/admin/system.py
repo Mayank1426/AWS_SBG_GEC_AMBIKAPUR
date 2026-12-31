@@ -159,9 +159,13 @@ def _create_backup_file(notes: str = "") -> str:
     dest_path = backup_dir / filename
 
     src_path = Path(current_app.config["DATABASE_PATH"]).resolve()
-    src = sqlite3.connect(src_path)
-    dst = sqlite3.connect(dest_path)
+    src = sqlite3.connect(src_path, timeout=15.0)
+    dst = sqlite3.connect(dest_path, timeout=15.0)
     try:
+        try:
+            src.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        except sqlite3.Error:
+            pass
         src.backup(dst)
     finally:
         dst.close()
@@ -269,4 +273,68 @@ def backup_restore():
 
     log_activity("backup_restored", "backup", f"Restored database from '{filename}' (safety copy: {safety_name}).")
     flash(f"Database restored from '{filename}'. Safety backup saved as '{safety_name}'.", "success")
+    return redirect(url_for("admin.backup_page"))
+
+
+@admin_bp.route("/backup/upload-restore", methods=("POST",))
+@permission_required("manage_backups")
+def backup_upload_restore():
+    """Upload a local SQLite .db backup file, validate integrity, safety-backup current DB, and restore."""
+    upload = request.files.get("backup_file")
+    if not upload or not upload.filename:
+        flash("Please select a .db SQLite backup file to upload.", "error")
+        return redirect(url_for("admin.backup_page"))
+
+    orig_name = secure_filename(upload.filename)
+    if not orig_name.lower().endswith(".db"):
+        flash("Only SQLite .db backup files are allowed.", "error")
+        return redirect(url_for("admin.backup_page"))
+
+    backup_dir = Path(current_app.config["BACKUP_DIR"]).resolve()
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    saved_name = f"uploaded_{ts}_{orig_name}"
+    if len(saved_name) > 120:
+        saved_name = f"uploaded_{ts}.db"
+    target = (backup_dir / saved_name).resolve()
+    try:
+        target.relative_to(backup_dir)
+    except ValueError:
+        flash("Invalid upload filename.", "error")
+        return redirect(url_for("admin.backup_page"))
+
+    upload.save(target)
+    valid, msg = _validate_sqlite_backup(target)
+    if not valid:
+        target.unlink(missing_ok=True)
+        flash(f"Upload rejected: {msg}", "error")
+        return redirect(url_for("admin.backup_page"))
+
+    safety_name = _create_backup_file(f"Pre-restore safety backup before upload {saved_name}")
+
+    db_conn = g.pop("db", None)
+    if db_conn is not None:
+        db_conn.close()
+
+    live_path = Path(current_app.config["DATABASE_PATH"]).resolve()
+    src = sqlite3.connect(target, timeout=15.0)
+    dst = sqlite3.connect(live_path, timeout=15.0)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+
+    actor_id = g.current_admin["id"] if g.get("current_admin") else None
+    for db_file in sorted(backup_dir.glob("*.db")):
+        note = "Pre-restore safety copy" if db_file.name == safety_name else (
+            "Uploaded backup" if db_file.name == saved_name else "Detected on disk"
+        )
+        execute_db(
+            "INSERT OR IGNORE INTO backup_history (filename, size_bytes, created_by, notes) VALUES (?, ?, ?, ?)",
+            (db_file.name, db_file.stat().st_size, actor_id, note),
+        )
+
+    log_activity("backup_restored", "backup", f"Uploaded and restored database from '{saved_name}' (safety copy: {safety_name}).")
+    flash(f"Uploaded backup restored successfully! Safety backup saved as '{safety_name}'.", "success")
     return redirect(url_for("admin.backup_page"))

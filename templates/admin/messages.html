@@ -1,0 +1,180 @@
+{% extends 'admin/base_admin.html' %}
+{% from 'admin/_macros.html' import admin_stat, empty_row %}
+{% from 'components/icons.html' import icon %}
+
+{% block title %}Feedback Messages{% endblock %}
+{% block page_title %}Feedback &amp; Contact Messages{% endblock %}
+
+{% block content %}
+<div class="admin-page-head">
+  <div>
+    <h1>Feedback &amp; Contact Messages</h1>
+    <p>All messages submitted through the public Contact page, stored permanently in SQLite.</p>
+  </div>
+</div>
+
+<section class="admin-stats-grid" aria-label="Message statistics">
+  {{ admin_stat(counts.all, 'Total Messages', 'mail', 'purple') }}
+  {{ admin_stat(counts.unread, 'Unread', 'bolt', 'amber') }}
+  {{ admin_stat(counts.read, 'Read', 'eye', 'blue') }}
+  {{ admin_stat(counts.replied, 'Replied', 'check-circle', 'green') }}
+</section>
+
+<div class="filter-bar" style="margin-bottom:0;">
+  <div class="filter-pills">
+    <a href="{{ url_for('admin.messages_list', q=q) }}" class="filter-pill{% if not status %} is-active{% endif %}">All ({{ counts.all }})</a>
+    <a href="{{ url_for('admin.messages_list', status='unread', q=q) }}" class="filter-pill{% if status == 'unread' %} is-active{% endif %}">Unread ({{ counts.unread }})</a>
+    <a href="{{ url_for('admin.messages_list', status='read', q=q) }}" class="filter-pill{% if status == 'read' %} is-active{% endif %}">Read ({{ counts.read }})</a>
+    <a href="{{ url_for('admin.messages_list', status='replied', q=q) }}" class="filter-pill{% if status == 'replied' %} is-active{% endif %}">Replied ({{ counts.replied }})</a>
+  </div>
+</div>
+
+<section class="card">
+  <form method="get" action="{{ url_for('admin.messages_list') }}" class="filter-bar">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;">
+      <input name="q" class="form-control" value="{{ q }}" placeholder="Search sender, email, subject, or message..." style="max-width:340px;">
+      <button type="submit" class="btn btn-primary btn-sm">Search</button>
+      {% if q or status %}
+        <a href="{{ url_for('admin.messages_list') }}" class="btn btn-outline btn-sm">Reset</a>
+      {% endif %}
+    </div>
+  </form>
+
+  <form method="post" action="{{ url_for('admin.messages_bulk_action') }}" id="msgBulkForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if messages %}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;font-weight:700;cursor:pointer;">
+            <input type="checkbox" id="selectAllMsgs"> Select All
+          </label>
+          <span class="badge badge-purple" id="msgSelectedBadge">0 selected</span>
+        </div>
+        <div class="row-actions">
+          <button type="submit" name="bulk_action" value="read" class="btn btn-outline btn-xs" onclick="return confirmMsgBulk('mark as read');">Mark Read</button>
+          <button type="submit" name="bulk_action" value="unread" class="btn btn-outline btn-xs" onclick="return confirmMsgBulk('mark as unread');">Mark Unread</button>
+          <button type="submit" name="bulk_action" value="delete" class="btn btn-danger btn-xs" onclick="return confirmMsgBulk('delete permanently');">{{ icon('trash') }} Delete Selected</button>
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th style="width:38px;">Pick</th>
+            <th>Sender</th>
+            <th>Subject &amp; Message</th>
+            <th>Status</th>
+            <th>Received</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if messages %}
+            {% for m in messages %}
+              <tr{% if m.status == 'unread' %} style="background:#faf7ff;"{% endif %}>
+                <td><input type="checkbox" name="message_ids" value="{{ m.id }}" data-msg-cb></td>
+                <td style="white-space:nowrap;">
+                  <strong>{{ m.full_name }}</strong>
+                  <div style="font-size:0.74rem;color:var(--text-muted);">
+                    <a href="mailto:{{ m.email }}?subject=Re: {{ m.subject | urlencode }}" style="color:var(--purple-600);">{{ m.email }}</a>
+                  </div>
+                </td>
+                <td style="min-width:260px;">
+                  <strong>{{ m.subject }}</strong>
+                  <details style="margin-top:4px;" open>
+                    <summary style="cursor:pointer;font-size:0.74rem;color:var(--purple-600);font-weight:700;">Message</summary>
+                    <p style="margin-top:4px;font-size:0.82rem;color:var(--text-secondary);white-space:pre-wrap;line-height:1.45;">{{ m.message }}</p>
+                  </details>
+                </td>
+                <td>
+                  <span class="badge {% if m.status == 'unread' %}badge-amber{% elif m.status == 'replied' %}badge-green{% else %}badge-blue{% endif %}">
+                    {{ m.status | title }}
+                  </span>
+                </td>
+                <td style="white-space:nowrap;font-size:0.78rem;">{{ m.created_at | fmt_date('%d %b %Y, %H:%M') }}</td>
+                <td>
+                  <div class="row-actions">
+                    {% if m.status == 'unread' %}
+                      <button type="button" class="btn btn-outline btn-xs"
+                              data-msg-action="{{ url_for('admin.messages_set_status', msg_id=m.id) }}"
+                              data-status-val="read">Mark Read</button>
+                    {% else %}
+                      <button type="button" class="btn btn-outline btn-xs"
+                              data-msg-action="{{ url_for('admin.messages_set_status', msg_id=m.id) }}"
+                              data-status-val="unread">Mark Unread</button>
+                    {% endif %}
+                    {% if m.status != 'replied' %}
+                      <button type="button" class="btn btn-success-soft btn-xs"
+                              data-msg-action="{{ url_for('admin.messages_set_status', msg_id=m.id) }}"
+                              data-status-val="replied">Replied</button>
+                    {% endif %}
+                    <button type="button" class="btn btn-danger btn-xs"
+                            data-msg-delete="{{ url_for('admin.messages_delete', msg_id=m.id) }}"
+                            data-sender="{{ m.full_name }}">{{ icon('trash') }}</button>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {{ empty_row(6, 'No feedback or contact messages received yet.') }}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</section>
+
+<form method="post" id="msgSingleForm" action="" style="display:none;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="status" id="msgSingleStatus" value="">
+  <input type="hidden" name="filter_status" value="{{ status }}">
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const selectAll = document.getElementById("selectAllMsgs");
+  const badge = document.getElementById("msgSelectedBadge");
+  const boxes = Array.from(document.querySelectorAll("[data-msg-cb]"));
+  const update = () => {
+    const cnt = boxes.filter((b) => b.checked).length;
+    if (badge) badge.textContent = cnt + " selected";
+    if (selectAll && boxes.length) selectAll.checked = cnt === boxes.length;
+  };
+  selectAll?.addEventListener("change", () => {
+    boxes.forEach((b) => { b.checked = selectAll.checked; });
+    update();
+  });
+  boxes.forEach((b) => b.addEventListener("change", update));
+  update();
+
+  window.confirmMsgBulk = (label) => {
+    const cnt = boxes.filter((b) => b.checked).length;
+    if (!cnt) { alert("Please select at least one message first."); return false; }
+    if (label.includes("delete")) return confirm(`Delete ${cnt} selected message(s) permanently?`);
+    return true;
+  };
+
+  const singleForm = document.getElementById("msgSingleForm");
+  const statusInput = document.getElementById("msgSingleStatus");
+  document.querySelectorAll("[data-msg-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      singleForm.action = btn.dataset.msgAction;
+      statusInput.value = btn.dataset.statusVal;
+      singleForm.submit();
+    });
+  });
+  document.querySelectorAll("[data-msg-delete]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!confirm(`Delete message from ${btn.dataset.sender || 'this sender'} permanently?`)) return;
+      singleForm.action = btn.dataset.msgDelete;
+      singleForm.submit();
+    });
+  });
+})();
+</script>
+{% endblock %}

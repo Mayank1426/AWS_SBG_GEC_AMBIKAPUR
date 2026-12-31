@@ -13,13 +13,30 @@
   </div>
 </div>
 
-<section class="card">
-  <div class="card-head"><h2>Create SQLite Backup</h2></div>
-  <form method="post" action="{{ url_for('admin.backup_create') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;" data-loading>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input name="notes" class="form-control" style="max-width:360px;" placeholder="Optional backup label (e.g. Before event launch)">
-    <button type="submit" class="btn btn-primary btn-sm">{{ icon('database') }} Create Backup Now</button>
-  </form>
+<section class="admin-split">
+  <div class="card">
+    <div class="card-head"><h2>Create SQLite Backup</h2></div>
+    <form method="post" action="{{ url_for('admin.backup_create') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;" data-loading>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input name="notes" class="form-control" style="max-width:340px;" placeholder="Optional backup label (e.g. Before event launch)">
+      <button type="submit" class="btn btn-primary btn-sm">{{ icon('database') }} Create Backup Now</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Upload &amp; Restore Backup (.db)</h2></div>
+    <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:10px;">
+      Upload a valid local SQLite backup (e.g. <code>sbg.db</code>). Integrity is checked and an automatic safety copy is created before replacing live data.
+    </p>
+    <form method="post" action="{{ url_for('admin.backup_upload_restore') }}" enctype="multipart/form-data"
+          data-confirm="Replace live database with the uploaded .db file? A pre-restore safety backup will be saved first."
+          data-confirm-title="Upload & Restore Database" data-confirm-btn="Validate & Restore"
+          style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="file" name="backup_file" accept=".db" class="form-control" style="max-width:300px;" required>
+      <button type="submit" class="btn btn-outline btn-sm">{{ icon('upload') }} Upload &amp; Restore</button>
+    </form>
+  </div>
 </section>
 
 <section class="card">

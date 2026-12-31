@@ -37,6 +37,7 @@ ROLE_PERMISSIONS = {
         "manage_resources",
         "manage_team",
         "manage_leaderboard",
+        "manage_messages",
         "manage_content",
     ),
     "admin": (
@@ -51,6 +52,7 @@ ROLE_PERMISSIONS = {
         "manage_resources",
         "manage_team",
         "manage_leaderboard",
+        "manage_messages",
         "manage_content",
     ),
     "editor": (
@@ -77,6 +79,7 @@ PERMISSION_LABELS = {
     "manage_resources": "Manage learning resources",
     "manage_team": "Manage team directory",
     "manage_leaderboard": "Update leaderboard rankings",
+    "manage_messages": "View & manage feedback messages",
     "manage_content": "Edit permitted website content",
 }
 
