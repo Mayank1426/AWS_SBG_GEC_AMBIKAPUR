@@ -5,7 +5,7 @@ from flask import flash, g, make_response, redirect, render_template, request, s
 from db import execute_db, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import log_activity
-from routes.helpers import clean_form_text
+from routes.helpers import clean_form_text, get_unique_founding_cert_count
 from security import (
     clear_failed_logins,
     generate_csrf_token,
@@ -115,7 +115,7 @@ def dashboard():
         "today_visits": today_visits["c"] if today_visits else 0,
         "total_cert_downloads": total_cert_downloads,
         "total_members": query_one("SELECT COUNT(*) AS c FROM members")["c"],
-        "founding_members": query_one("SELECT COUNT(*) AS c FROM members WHERE member_type = 'founding' AND status = 'active'")["c"],
+        "founding_members": get_unique_founding_cert_count(),
         "pending_apps": query_one("SELECT COUNT(*) AS c FROM founding_member_applications WHERE status = 'pending'")["c"],
         "total_events": query_one("SELECT COUNT(*) AS c FROM events")["c"],
         "upcoming_events": query_one("SELECT COUNT(*) AS c FROM events WHERE status IN ('upcoming', 'ongoing')")["c"],

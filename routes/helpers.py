@@ -38,11 +38,28 @@ def get_site_settings() -> dict[str, str]:
     return {row["setting_key"]: row["setting_value"] for row in rows}
 
 
+def get_unique_founding_cert_count() -> int:
+    """Count unique issued Founding Member certificates (deduplicated by member, code, email, or name)."""
+    row = query_one(
+        """
+        SELECT COUNT(DISTINCT
+            CASE
+                WHEN member_id IS NOT NULL THEN 'M:' || CAST(member_id AS TEXT)
+                WHEN NULLIF(TRIM(COALESCE(member_code_ref, '')), '') IS NOT NULL THEN 'C:' || UPPER(TRIM(member_code_ref))
+                WHEN NULLIF(TRIM(COALESCE(recipient_email, '')), '') IS NOT NULL THEN 'E:' || LOWER(TRIM(recipient_email))
+                ELSE 'N:' || LOWER(TRIM(recipient_name))
+            END
+        ) AS total
+        FROM certificates
+        WHERE certificate_type = 'founding_member' AND status = 'issued'
+        """
+    )
+    return int(row["total"]) if row and row["total"] is not None else 0
+
+
 def get_community_stats() -> dict:
     """Compute real database-driven homepage statistics with zero fabricated numbers."""
-    founding_count = query_one(
-        "SELECT COUNT(*) AS total FROM members WHERE member_type = 'founding' AND status = 'active'"
-    )["total"]
+    founding_count = get_unique_founding_cert_count()
     events_count = query_one(
         "SELECT COUNT(*) AS total FROM events WHERE status IN ('completed', 'ongoing', 'upcoming')"
     )["total"]

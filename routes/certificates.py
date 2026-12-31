@@ -5,7 +5,7 @@ from pathlib import Path
 from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, send_from_directory, url_for
 
 from db import execute_db, query_all, query_one
-from routes.helpers import clean_form_text, get_site_settings, normalize_static_path, static_asset_exists
+from routes.helpers import clean_form_text, get_site_settings, get_unique_founding_cert_count, normalize_static_path, static_asset_exists
 from services.certificate_generator import CATEGORY_LABELS, SUPPORTED_CATEGORIES
 from services.storage import fetch_bytes, is_supabase_path
 
@@ -102,9 +102,7 @@ def portal():
         "issued": query_one(
             "SELECT COUNT(*) AS total FROM certificates WHERE status = 'issued'"
         )["total"],
-        "founding": query_one(
-            "SELECT COUNT(*) AS total FROM certificates WHERE status = 'issued' AND certificate_type = 'founding_member'"
-        )["total"],
+        "founding": get_unique_founding_cert_count(),
         "events": query_one(
             "SELECT COUNT(*) AS total FROM certificates WHERE status = 'issued' AND certificate_type != 'founding_member'"
         )["total"],
