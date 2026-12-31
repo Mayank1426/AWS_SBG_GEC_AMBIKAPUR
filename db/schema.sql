@@ -182,6 +182,14 @@ CREATE TABLE IF NOT EXISTS team_members (
     email        TEXT DEFAULT '',
     linkedin_url TEXT DEFAULT '',
     github_url   TEXT DEFAULT '',
+    ring_color     TEXT DEFAULT '',
+    ring_color_2   TEXT DEFAULT '',
+    ring_style     TEXT DEFAULT 'dashed'
+                   CHECK (ring_style IN ('dashed', 'dotted', 'solid', 'double', 'none')),
+    ring_width     INTEGER NOT NULL DEFAULT 3 CHECK (ring_width >= 1 AND ring_width <= 8),
+    ring_speed     INTEGER NOT NULL DEFAULT 13 CHECK (ring_speed >= 3 AND ring_speed <= 40),
+    ring_direction TEXT DEFAULT 'normal'
+                   CHECK (ring_direction IN ('normal', 'reverse')),
     sort_order   INTEGER NOT NULL DEFAULT 0,
     is_active    INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     created_at   TEXT NOT NULL DEFAULT (datetime('now')),

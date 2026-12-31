@@ -453,6 +453,16 @@ def _init_postgres(app) -> None:
     with app.app_context():
         conn = get_db()
         conn.executescript(SCHEMA_PG_FILE.read_text(encoding="utf-8"))
+        # Safe additive migrations for existing live Supabase PostgreSQL tables
+        for col_sql in (
+            "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_color TEXT DEFAULT ''",
+            "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_color_2 TEXT DEFAULT ''",
+            "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_style TEXT DEFAULT 'dashed'",
+            "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_width INTEGER NOT NULL DEFAULT 3",
+            "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_speed INTEGER NOT NULL DEFAULT 13",
+            "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_direction TEXT DEFAULT 'normal'",
+        ):
+            conn.execute(col_sql)
         conn.commit()
         _seed_defaults(conn)
 
@@ -470,6 +480,13 @@ def _init_sqlite(app) -> None:
         _ensure_column(conn, "events", "registration_url", "TEXT DEFAULT ''")
         _ensure_column(conn, "announcements", "image_path", "TEXT DEFAULT ''")
         _ensure_column(conn, "leaderboard", "is_visible", "INTEGER NOT NULL DEFAULT 1")
+        # Safe additive Team concentric ring customization columns
+        _ensure_column(conn, "team_members", "ring_color", "TEXT DEFAULT ''")
+        _ensure_column(conn, "team_members", "ring_color_2", "TEXT DEFAULT ''")
+        _ensure_column(conn, "team_members", "ring_style", "TEXT DEFAULT 'dashed'")
+        _ensure_column(conn, "team_members", "ring_width", "INTEGER NOT NULL DEFAULT 3")
+        _ensure_column(conn, "team_members", "ring_speed", "INTEGER NOT NULL DEFAULT 13")
+        _ensure_column(conn, "team_members", "ring_direction", "TEXT DEFAULT 'normal'")
         # Safe additive Phase 4 Founding Member workflow columns
         _ensure_column(conn, "founding_member_applications", "application_code", "TEXT DEFAULT ''")
         _ensure_column(conn, "founding_member_applications", "personal_email", "TEXT DEFAULT ''")

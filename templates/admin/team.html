@@ -5,6 +5,146 @@
 {% block title %}Team Management{% endblock %}
 {% block page_title %}Team Management{% endblock %}
 
+{% block extra_head %}
+<style>
+  @keyframes adminRingSpin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+  .ring-settings-panel {
+    margin-top: 16px;
+    padding: 16px;
+    border: 1px solid var(--border-subtle, #e2e8f0);
+    border-radius: 12px;
+    background: var(--bg-subtle, #f8fafc);
+  }
+  .ring-settings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .ring-settings-head h3 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 700;
+  }
+  .ring-settings-layout {
+    display: grid;
+    grid-template-columns: 148px 1fr;
+    gap: 20px;
+    align-items: center;
+  }
+  @media (max-width: 720px) {
+    .ring-settings-layout {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+  .ring-preview-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .ring-preview-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    --rp-c1: #7c3aed;
+    --rp-c2: #ff9900;
+    --rp-style: dashed;
+    --rp-w1: 3px;
+    --rp-w2: 2px;
+    --rp-dur1: 13s;
+    --rp-dur2: 9.5s;
+    --rp-dir1: normal;
+    --rp-dir2: reverse;
+    padding: calc(var(--rp-w1) + var(--rp-w2) + 8px);
+    border-radius: 50%;
+  }
+  .ring-preview-wrap::before,
+  .ring-preview-wrap::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .ring-preview-wrap::before {
+    inset: 0;
+    border: var(--rp-w1) var(--rp-style) var(--rp-c1);
+    animation: adminRingSpin var(--rp-dur1) linear infinite var(--rp-dir1);
+  }
+  .ring-preview-wrap::after {
+    inset: calc(var(--rp-w1) + 4px);
+    border: var(--rp-w2) var(--rp-style) var(--rp-c2);
+    animation: adminRingSpin var(--rp-dur2) linear infinite var(--rp-dir2);
+  }
+  .ring-preview-wrap.is-none {
+    padding: 0;
+  }
+  .ring-preview-wrap.is-none::before,
+  .ring-preview-wrap.is-none::after {
+    display: none;
+  }
+  .ring-preview-avatar {
+    position: relative;
+    z-index: 1;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 1.25rem;
+    color: #fff;
+    background: linear-gradient(135deg, #232f3e, #7c3aed);
+    border: 2.5px solid #fff;
+  }
+  .ring-preview-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .color-input-pair {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .color-input-pair input[type="color"] {
+    width: 42px;
+    height: 38px;
+    padding: 2px;
+    border: 1px solid var(--border-subtle, #cbd5e1);
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .ring-swatch-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.78rem;
+  }
+  .ring-swatch-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+    border: 1.5px solid rgba(15, 23, 42, 0.18);
+  }
+  .ring-swatch-auto {
+    background: conic-gradient(#7c3aed, #ff9900, #10b981, #2563eb, #ec4899, #7c3aed);
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="admin-page-head">
   <div>
@@ -66,6 +206,83 @@
         <label class="form-label" for="tm_bio">Short Bio</label>
         <textarea id="tm_bio" name="bio" class="form-control" rows="2">{{ edit_item.bio if edit_item else '' }}</textarea>
       </div>
+
+      {% set r_c1 = (edit_item.ring_color if edit_item and edit_item.ring_color else '') %}
+      {% set r_c2 = (edit_item.ring_color_2 if edit_item and edit_item.ring_color_2 else '') %}
+      {% set r_style = (edit_item.ring_style if edit_item and edit_item.ring_style else 'dashed') %}
+      {% set r_width = (edit_item.ring_width if edit_item and edit_item.ring_width else 3) %}
+      {% set r_speed = (edit_item.ring_speed if edit_item and edit_item.ring_speed else 13) %}
+      {% set r_dir = (edit_item.ring_direction if edit_item and edit_item.ring_direction else 'normal') %}
+      <div class="form-group full">
+        <div class="ring-settings-panel">
+          <div class="ring-settings-head">
+            <div>
+              <h3>Concentric Ring &amp; Color Adjustment</h3>
+              <p style="margin:2px 0 0;font-size:0.78rem;color:var(--text-muted);">Two counter-rotating rings around the member's photo on the public Our Team page. Leave colors blank for automatic unique colors.</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-xs" id="btnResetRing">Reset to Auto Colors</button>
+          </div>
+          <div class="ring-settings-layout">
+            <div class="ring-preview-box">
+              <div class="ring-preview-wrap{% if r_style == 'none' %} is-none{% endif %}" id="ringPreviewWrap">
+                <div class="ring-preview-avatar" id="ringPreviewAvatar">
+                  {% if edit_item and edit_item.photo_path and (edit_item.photo_path | asset_exists) %}
+                    <img src="{{ edit_item.photo_path | asset_url }}" alt="Preview">
+                  {% else %}
+                    {{ (edit_item.full_name[:2] | upper) if edit_item and edit_item.full_name else 'TM' }}
+                  {% endif %}
+                </div>
+              </div>
+              <span style="font-size:0.72rem;color:var(--text-muted);font-weight:600;">Live Dual-Ring Preview</span>
+            </div>
+
+            <div class="form-grid" style="width:100%;">
+              <div class="form-group">
+                <label class="form-label" for="tm_ring_c1">Outer Ring Color</label>
+                <div class="color-input-pair">
+                  <input type="color" id="tm_ring_c1_picker" value="{{ r_c1 or '#7c3aed' }}" aria-label="Outer ring color picker">
+                  <input type="text" id="tm_ring_c1" name="ring_color" class="form-control" maxlength="7"
+                         placeholder="Auto unique (e.g. #7c3aed)" value="{{ r_c1 }}">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tm_ring_c2">Inner Ring Color</label>
+                <div class="color-input-pair">
+                  <input type="color" id="tm_ring_c2_picker" value="{{ r_c2 or '#ff9900' }}" aria-label="Inner ring color picker">
+                  <input type="text" id="tm_ring_c2" name="ring_color_2" class="form-control" maxlength="7"
+                         placeholder="Auto unique (e.g. #ff9900)" value="{{ r_c2 }}">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tm_ring_style">Ring Style</label>
+                <select id="tm_ring_style" name="ring_style" class="form-control">
+                  <option value="dashed"{% if r_style == 'dashed' %} selected{% endif %}>Dashed</option>
+                  <option value="dotted"{% if r_style == 'dotted' %} selected{% endif %}>Dotted</option>
+                  <option value="solid"{% if r_style == 'solid' %} selected{% endif %}>Solid</option>
+                  <option value="double"{% if r_style == 'double' %} selected{% endif %}>Double</option>
+                  <option value="none"{% if r_style == 'none' %} selected{% endif %}>Hidden (No Rings)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tm_ring_width">Ring Thickness (1–8 px)</label>
+                <input id="tm_ring_width" name="ring_width" type="number" min="1" max="8" class="form-control" value="{{ r_width }}">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tm_ring_speed">Rotation Speed (3–40 sec)</label>
+                <input id="tm_ring_speed" name="ring_speed" type="number" min="3" max="40" class="form-control" value="{{ r_speed }}">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tm_ring_dir">Outer Ring Direction</label>
+                <select id="tm_ring_dir" name="ring_direction" class="form-control">
+                  <option value="normal"{% if r_dir == 'normal' %} selected{% endif %}>Clockwise (Inner counter-rotates)</option>
+                  <option value="reverse"{% if r_dir == 'reverse' %} selected{% endif %}>Counter-Clockwise (Inner counter-rotates)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="form-group full">
         <label class="toggle-item" style="max-width:260px;">
           <input type="checkbox" name="is_active" value="1"{% if not edit_item or edit_item.is_active %} checked{% endif %}>
@@ -81,7 +298,7 @@
   <div class="card-head"><h2>Team Directory ({{ team | length }})</h2></div>
   <div class="admin-table-wrap">
     <table class="admin-table">
-      <thead><tr><th>Member</th><th>Role</th><th>Group</th><th>Order</th><th>Status</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Member</th><th>Role</th><th>Group</th><th>Rings</th><th>Order</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody>
         {% if team %}
           {% for t in team %}
@@ -96,6 +313,17 @@
               </td>
               <td>{{ t.role }}</td>
               <td><span class="badge badge-purple">{{ t.group_type | title }}</span></td>
+              <td>
+                {% if (t.ring_style or 'dashed') == 'none' %}
+                  <span style="font-size:0.75rem;color:var(--text-muted);">Hidden</span>
+                {% else %}
+                  <span class="ring-swatch-pair" title="Outer: {{ t.ring_color or 'Auto' }} | Inner: {{ t.ring_color_2 or 'Auto' }} | {{ t.ring_style or 'dashed' }} {{ t.ring_width or 3 }}px / {{ t.ring_speed or 13 }}s">
+                    <span class="ring-swatch-dot{% if not t.ring_color %} ring-swatch-auto{% endif %}"{% if t.ring_color %} style="background:{{ t.ring_color }};"{% endif %}></span>
+                    <span class="ring-swatch-dot{% if not t.ring_color_2 %} ring-swatch-auto{% endif %}"{% if t.ring_color_2 %} style="background:{{ t.ring_color_2 }};"{% endif %}></span>
+                    <span style="color:var(--text-muted);text-transform:capitalize;">{{ t.ring_style or 'dashed' }}</span>
+                  </span>
+                {% endif %}
+              </td>
               <td>{{ t.sort_order }}</td>
               <td><span class="badge {% if t.is_active %}badge-green{% else %}badge-slate{% endif %}">{{ 'Published' if t.is_active else 'Hidden' }}</span></td>
               <td>
@@ -111,10 +339,91 @@
             </tr>
           {% endfor %}
         {% else %}
-          {{ empty_row(6, 'No team members added yet.') }}
+          {{ empty_row(7, 'No team members added yet.') }}
         {% endif %}
       </tbody>
     </table>
   </div>
 </section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var wrap = document.getElementById('ringPreviewWrap');
+  if (!wrap) return;
+  var c1Text = document.getElementById('tm_ring_c1');
+  var c1Pick = document.getElementById('tm_ring_c1_picker');
+  var c2Text = document.getElementById('tm_ring_c2');
+  var c2Pick = document.getElementById('tm_ring_c2_picker');
+  var styleEl = document.getElementById('tm_ring_style');
+  var widthEl = document.getElementById('tm_ring_width');
+  var speedEl = document.getElementById('tm_ring_speed');
+  var dirEl = document.getElementById('tm_ring_dir');
+  var resetBtn = document.getElementById('btnResetRing');
+  var hexRe = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+  function normHex(val, fallback) {
+    var v = (val || '').trim();
+    if (!v) return fallback;
+    if (v[0] !== '#') v = '#' + v;
+    if (!hexRe.test(v)) return fallback;
+    if (v.length === 4) return '#' + v[1]+v[1]+v[2]+v[2]+v[3]+v[3];
+    return v.toLowerCase();
+  }
+
+  function updatePreview() {
+    var style = styleEl.value || 'dashed';
+    wrap.classList.toggle('is-none', style === 'none');
+    var c1 = normHex(c1Text.value, '#7c3aed');
+    var c2 = normHex(c2Text.value, '#ff9900');
+    var w1 = Math.max(1, Math.min(8, parseInt(widthEl.value, 10) || 3));
+    var w2 = Math.max(2, w1 - 1);
+    var sp1 = Math.max(3, Math.min(40, parseInt(speedEl.value, 10) || 13));
+    var sp2 = Math.max(3, Math.round(sp1 * 0.72));
+    var dir1 = dirEl.value === 'reverse' ? 'reverse' : 'normal';
+    var dir2 = dir1 === 'normal' ? 'reverse' : 'normal';
+
+    wrap.style.setProperty('--rp-c1', c1);
+    wrap.style.setProperty('--rp-c2', c2);
+    wrap.style.setProperty('--rp-style', style === 'none' ? 'dashed' : style);
+    wrap.style.setProperty('--rp-w1', w1 + 'px');
+    wrap.style.setProperty('--rp-w2', w2 + 'px');
+    wrap.style.setProperty('--rp-dur1', sp1 + 's');
+    wrap.style.setProperty('--rp-dur2', sp2 + 's');
+    wrap.style.setProperty('--rp-dir1', dir1);
+    wrap.style.setProperty('--rp-dir2', dir2);
+  }
+
+  c1Pick.addEventListener('input', function () { c1Text.value = c1Pick.value; updatePreview(); });
+  c2Pick.addEventListener('input', function () { c2Text.value = c2Pick.value; updatePreview(); });
+  c1Text.addEventListener('input', function () {
+    var h = normHex(c1Text.value, '');
+    if (h) c1Pick.value = h;
+    updatePreview();
+  });
+  c2Text.addEventListener('input', function () {
+    var h = normHex(c2Text.value, '');
+    if (h) c2Pick.value = h;
+    updatePreview();
+  });
+  [styleEl, widthEl, speedEl, dirEl].forEach(function (el) {
+    el.addEventListener('input', updatePreview);
+    el.addEventListener('change', updatePreview);
+  });
+  resetBtn.addEventListener('click', function () {
+    c1Text.value = '';
+    c2Text.value = '';
+    c1Pick.value = '#7c3aed';
+    c2Pick.value = '#ff9900';
+    styleEl.value = 'dashed';
+    widthEl.value = 3;
+    speedEl.value = 13;
+    dirEl.value = 'normal';
+    updatePreview();
+  });
+
+  updatePreview();
+})();
+</script>
 {% endblock %}

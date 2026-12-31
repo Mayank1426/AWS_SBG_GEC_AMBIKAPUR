@@ -16,28 +16,57 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 8px;
     border-radius: 50%;
     --ring-color: #7c3aed;
-    --ring-dur: 14s;
+    --ring-color-2: #ff9900;
+    --ring-style: dashed;
+    --ring-width: 3px;
+    --ring-width-inner: 2px;
+    --ring-dur: 13s;
+    --ring-dur-inner: 9.5s;
     --ring-dir: normal;
+    --ring-dir-inner: reverse;
+    padding: calc(var(--ring-width) + var(--ring-width-inner) + 8px);
+  }
+
+  .team-avatar-ring::before,
+  .team-avatar-ring::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    transition: filter 0.2s ease, opacity 0.2s ease;
   }
 
   .team-avatar-ring::before {
-    content: "";
-    position: absolute;
     inset: 0;
-    border-radius: 50%;
-    border: 3px dashed var(--ring-color);
-    pointer-events: none;
+    border: var(--ring-width) var(--ring-style) var(--ring-color);
     animation: teamRingSpin var(--ring-dur) linear infinite var(--ring-dir);
-    transition: border-width 0.2s ease, filter 0.2s ease;
+  }
+
+  .team-avatar-ring::after {
+    inset: calc(var(--ring-width) + 4px);
+    border: var(--ring-width-inner) var(--ring-style) var(--ring-color-2);
+    animation: teamRingSpin var(--ring-dur-inner) linear infinite var(--ring-dir-inner);
   }
 
   .team-card:hover .team-avatar-ring::before {
-    border-width: 3.5px;
     filter: brightness(1.12);
-    animation-duration: 5s;
+    animation-duration: 5.5s;
+  }
+
+  .team-card:hover .team-avatar-ring::after {
+    filter: brightness(1.12);
+    animation-duration: 4s;
+  }
+
+  .team-avatar-ring.team-avatar-ring--none {
+    padding: 0;
+  }
+
+  .team-avatar-ring.team-avatar-ring--none::before,
+  .team-avatar-ring.team-avatar-ring--none::after {
+    display: none;
   }
 
   .team-avatar-ring .team-avatar {
@@ -47,7 +76,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .team-avatar-ring::before {
+    .team-avatar-ring::before,
+    .team-avatar-ring::after {
       animation: none;
     }
   }
@@ -69,7 +99,7 @@
       '#10b981', '#06b6d4', '#f43f5e', '#8b5cf6',
       '#eab308', '#14b8a6', '#4f46e5', '#f97316'
     ] %}
-    {% set ring_durs = ['11s', '13s', '15s', '12s', '14s', '16s'] %}
+    {% set ring_durs = [11, 13, 15, 12, 14, 16] %}
     {% set ns = namespace(idx=0) %}
     {% set section_labels = [
       ('faculty', 'Faculty Coordinators'),
@@ -86,18 +116,33 @@
           </div>
           <div class="grid-4">
             {% for member in group %}
-              {% if ns.idx < ring_colors | length %}
+              {% if member.ring_color %}
+                {% set r_color = member.ring_color %}
+              {% elif ns.idx < ring_colors | length %}
                 {% set r_color = ring_colors[ns.idx] %}
               {% else %}
                 {% set hue = ((ns.idx * 137.508) % 360) | round(0) | int %}
                 {% set r_color = 'hsl(' ~ hue ~ ', 78%, 52%)' %}
               {% endif %}
-              {% set r_dur = ring_durs[ns.idx % (ring_durs | length)] %}
-              {% set r_dir = 'normal' if (ns.idx % 2 == 0) else 'reverse' %}
+              {% if member.ring_color_2 %}
+                {% set r_color_2 = member.ring_color_2 %}
+              {% elif ns.idx < ring_colors | length %}
+                {% set r_color_2 = ring_colors[(ns.idx + 5) % (ring_colors | length)] %}
+              {% else %}
+                {% set hue2 = ((ns.idx * 137.508 + 150) % 360) | round(0) | int %}
+                {% set r_color_2 = 'hsl(' ~ hue2 ~ ', 80%, 54%)' %}
+              {% endif %}
+              {% set r_style = member.ring_style if member.ring_style in ('dashed', 'dotted', 'solid', 'double', 'none') else 'dashed' %}
+              {% set r_w1 = member.ring_width if member.ring_width and member.ring_width >= 1 and member.ring_width <= 8 else 3 %}
+              {% set r_w2 = 2 if r_w1 <= 3 else (r_w1 - 1) %}
+              {% set r_speed = member.ring_speed if member.ring_speed and member.ring_speed >= 3 and member.ring_speed <= 40 else ring_durs[ns.idx % (ring_durs | length)] %}
+              {% set r_speed_2 = ([3, (r_speed * 0.72) | round(0) | int] | max) %}
+              {% set r_dir = member.ring_direction if member.ring_direction in ('normal', 'reverse') else ('normal' if (ns.idx % 2 == 0) else 'reverse') %}
+              {% set r_dir_2 = 'reverse' if r_dir == 'normal' else 'normal' %}
               {% set ns.idx = ns.idx + 1 %}
               <article class="card card-interactive team-card">
-                <div class="team-avatar-ring"
-                     style="--ring-color: {{ r_color }}; --ring-dur: {{ r_dur }}; --ring-dir: {{ r_dir }};">
+                <div class="team-avatar-ring{% if r_style == 'none' %} team-avatar-ring--none{% endif %}"
+                     style="--ring-color: {{ r_color }}; --ring-color-2: {{ r_color_2 }}; --ring-style: {{ r_style if r_style != 'none' else 'dashed' }}; --ring-width: {{ r_w1 }}px; --ring-width-inner: {{ r_w2 }}px; --ring-dur: {{ r_speed }}s; --ring-dur-inner: {{ r_speed_2 }}s; --ring-dir: {{ r_dir }}; --ring-dir-inner: {{ r_dir_2 }};">
                   <div class="team-avatar">
                     {{ image_slot(member.photo_path, member.full_name, member.full_name[:2] | upper, 'user', 'ratio-1x1') }}
                   </div>

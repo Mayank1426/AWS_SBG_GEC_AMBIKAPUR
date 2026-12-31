@@ -1,6 +1,25 @@
 """Admin community management routes: Announcements, Resources, Team, Leaderboard, Feedback Messages."""
 
+import re
+
 from flask import flash, redirect, render_template, request, url_for
+
+_HEX_COLOR_RE = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_ALLOWED_RING_STYLES = ("dashed", "dotted", "solid", "double", "none")
+
+
+def _parse_optional_hex(raw: str) -> tuple[str, bool]:
+    """Validate optional hex color (#RGB or #RRGGBB). Returns (normalized_hex_or_empty, is_valid)."""
+    val = (raw or "").strip()
+    if not val:
+        return "", True
+    m = _HEX_COLOR_RE.match(val)
+    if not m:
+        return "", False
+    hex_part = m.group(1).lower()
+    if len(hex_part) == 3:
+        hex_part = "".join(ch * 2 for ch in hex_part)
+    return f"#{hex_part}", True
 
 from db import DB_INTEGRITY_ERRORS, execute_db, get_db, query_all, query_one
 from routes.admin import admin_bp
@@ -215,35 +234,70 @@ def team_save(member_id: int | None = None):
     sort_order = int(sort_raw) if sort_raw.lstrip("-").isdigit() else 0
     is_active = 1 if request.form.get("is_active") == "1" else 0
 
+    ring_color, ok_c1 = _parse_optional_hex(clean_form_text(request.form, "ring_color", 20))
+    ring_color_2, ok_c2 = _parse_optional_hex(clean_form_text(request.form, "ring_color_2", 20))
+    ring_style = clean_form_text(request.form, "ring_style", 20).lower()
+    if ring_style not in _ALLOWED_RING_STYLES:
+        ring_style = "dashed"
+    ring_width_raw = clean_form_text(request.form, "ring_width", 5)
+    ring_width = max(1, min(8, int(ring_width_raw))) if ring_width_raw.isdigit() else 3
+    ring_speed_raw = clean_form_text(request.form, "ring_speed", 5)
+    ring_speed = max(3, min(40, int(ring_speed_raw))) if ring_speed_raw.isdigit() else 13
+    ring_direction = clean_form_text(request.form, "ring_direction", 15).lower()
+    if ring_direction not in ("normal", "reverse"):
+        ring_direction = "normal"
+
+    redirect_target = url_for("admin.team_list", member_id=member_id) if member_id else url_for("admin.team_list")
+
     if len(full_name) < 2 or len(role) < 2:
         flash("Name and designation/role are required.", "error")
-        return redirect(url_for("admin.team_list"))
+        return redirect(redirect_target)
     if email and not is_valid_email(email):
         flash("Please enter a valid email address.", "error")
-        return redirect(url_for("admin.team_list"))
+        return redirect(redirect_target)
     if not is_valid_url(linkedin_url) or not is_valid_url(github_url):
         flash("Social links must start with https:// or http://.", "error")
-        return redirect(url_for("admin.team_list"))
+        return redirect(redirect_target)
+    if not ok_c1 or not ok_c2:
+        flash("Ring colors must be valid hex codes like #7c3aed or #ff9900 (or left blank for auto colors).", "error")
+        return redirect(redirect_target)
 
     if member_id:
         execute_db(
             """
             UPDATE team_members
             SET full_name=?, role=?, group_type=?, department=?, year_of_study=?, bio=?, photo_path=?,
-                email=?, linkedin_url=?, github_url=?, sort_order=?, is_active=?, updated_at=datetime('now')
+                email=?, linkedin_url=?, github_url=?,
+                ring_color=?, ring_color_2=?, ring_style=?, ring_width=?, ring_speed=?, ring_direction=?,
+                sort_order=?, is_active=?, updated_at=datetime('now')
             WHERE id=?
             """,
-            (full_name, role, group_type, department, year_of_study, bio, photo_path, email, linkedin_url, github_url, sort_order, is_active, member_id),
+            (
+                full_name, role, group_type, department, year_of_study, bio, photo_path,
+                email, linkedin_url, github_url,
+                ring_color, ring_color_2, ring_style, ring_width, ring_speed, ring_direction,
+                sort_order, is_active, member_id,
+            ),
         )
         log_activity("team_updated", "team", f"Updated team member '{full_name}' (#{member_id}).")
         flash(f"Updated '{full_name}'.", "success")
     else:
         new_id = execute_db(
             """
-            INSERT INTO team_members (full_name, role, group_type, department, year_of_study, bio, photo_path, email, linkedin_url, github_url, sort_order, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO team_members (
+                full_name, role, group_type, department, year_of_study, bio, photo_path,
+                email, linkedin_url, github_url,
+                ring_color, ring_color_2, ring_style, ring_width, ring_speed, ring_direction,
+                sort_order, is_active
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (full_name, role, group_type, department, year_of_study, bio, photo_path, email, linkedin_url, github_url, sort_order, is_active),
+            (
+                full_name, role, group_type, department, year_of_study, bio, photo_path,
+                email, linkedin_url, github_url,
+                ring_color, ring_color_2, ring_style, ring_width, ring_speed, ring_direction,
+                sort_order, is_active,
+            ),
         )
         log_activity("team_added", "team", f"Added team member '{full_name}' ({role}).")
         flash(f"Added '{full_name}' to team.", "success")
