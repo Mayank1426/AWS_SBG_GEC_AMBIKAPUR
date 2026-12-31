@@ -4,8 +4,8 @@ from flask import flash, g, make_response, redirect, render_template, request, s
 
 from db import execute_db, query_all, query_one
 from routes.admin import admin_bp
-from routes.admin.common import log_activity
-from routes.helpers import clean_form_text, get_unique_founding_cert_count
+from routes.admin.common import log_activity, upsert_settings
+from routes.helpers import clean_form_text, get_site_settings, get_total_visits, get_unique_founding_cert_count
 from security import (
     clear_failed_logins,
     generate_csrf_token,
@@ -13,6 +13,7 @@ from security import (
     is_login_rate_limited,
     is_safe_next_url,
     login_required,
+    permission_required,
     record_failed_login,
     verify_password,
 )
@@ -100,13 +101,31 @@ def logout():
     return response
 
 
+@admin_bp.route("/visitors/toggle", methods=("POST",))
+@permission_required("manage_content")
+def toggle_public_visitors():
+    current_val = get_site_settings().get("show_total_visitors", "1")
+    action = clean_form_text(request.form, "action", 10).lower()
+    if action == "show":
+        new_val = "1"
+    elif action == "hide":
+        new_val = "0"
+    else:
+        new_val = "0" if current_val == "1" else "1"
+    upsert_settings({"show_total_visitors": new_val})
+    label = "PUBLIC (visible on website)" if new_val == "1" else "HIDDEN from public website"
+    log_activity("visitors_visibility_toggled", "content", f"Total Visitors counter set to {label}.")
+    flash(f"Total Visitors counter is now {label}.", "success")
+    return redirect(url_for("admin.dashboard"))
+
+
 @admin_bp.route("/dashboard")
 @login_required
 def dashboard():
     from datetime import datetime, timezone
 
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    total_visits = query_one("SELECT COALESCE(SUM(visits), 0) AS c FROM daily_visits")["c"]
+    total_visits = get_total_visits()
     today_visits = query_one("SELECT COALESCE(visits, 0) AS c FROM daily_visits WHERE visit_date = ?", (today_iso,))
     total_cert_downloads = query_one("SELECT COALESCE(SUM(download_count), 0) AS c FROM certificates")["c"]
 

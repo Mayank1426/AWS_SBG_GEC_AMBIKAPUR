@@ -105,6 +105,33 @@
           {% endif %}
         </dd>
       </div>
+      <div class="detail-item" style="grid-column:1 / -1;background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <dt style="color:rgba(235,232,255,0.7);">Public Total Visitors Counter</dt>
+          <dd style="color:#fff;display:flex;align-items:center;gap:8px;margin-top:2px;">
+            <span>{{ '{:,}'.format(stats.total_visits) }}</span>
+            <span class="badge {% if site.get('show_total_visitors', '1') == '1' %}badge-green{% else %}badge-slate{% endif %}">
+              {{ 'Public' if site.get('show_total_visitors', '1') == '1' else 'Hidden' }}
+            </span>
+          </dd>
+        </div>
+        {% if has_permission(current_admin, 'manage_content') %}
+          <form method="post" action="{{ url_for('admin.toggle_public_visitors') }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if site.get('show_total_visitors', '1') == '1' %}
+              <input type="hidden" name="action" value="hide">
+              <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.92);color:#1e1b4b;">
+                {{ icon('eye') }} Hide Publicly
+              </button>
+            {% else %}
+              <input type="hidden" name="action" value="show">
+              <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.92);color:#1e1b4b;">
+                {{ icon('eye') }} Show Publicly
+              </button>
+            {% endif %}
+          </form>
+        {% endif %}
+      </div>
     </dl>
   </section>
 </div>

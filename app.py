@@ -16,6 +16,7 @@ from routes.helpers import (
     branch_short,
     format_display_date,
     get_site_settings,
+    get_total_visits,
     is_valid_email,
     normalize_static_path,
     should_display_popup,
@@ -240,6 +241,12 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     @app.context_processor
     def inject_globals():
         site_cfg = get_site_settings()
+        show_visitors = site_cfg.get("show_total_visitors", "1") == "1"
+        total_visitors = (
+            get_total_visits()
+            if (show_visitors and not request.path.startswith(("/admin", "/static")))
+            else 0
+        )
         return {
             "site": site_cfg,
             "current_year": datetime.now().year,
@@ -247,6 +254,8 @@ def create_app(config_class: type[Config] = Config) -> Flask:
             "current_admin": g.get("current_admin"),
             "has_permission": has_permission,
             "show_website_popup": should_display_popup(site_cfg, request.endpoint, request.path),
+            "show_total_visitors": show_visitors,
+            "total_visitors": total_visitors,
         }
 
     # Clean error pages reusing base template

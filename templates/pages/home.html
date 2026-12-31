@@ -2,6 +2,31 @@
 {% from 'components/icons.html' import aws_cloud_art, aws_logo, icon %}
 {% from 'components/macros.html' import empty_state, image_slot %}
 
+{% block extra_head %}
+  {% if site.get('show_total_visitors', '1') == '1' %}
+  <style>
+    .stats-strip.has-visitors {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    @media (max-width: 1120px) {
+      .stats-strip.has-visitors {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 768px) {
+      .stats-strip.has-visitors {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 560px) {
+      .stats-strip.has-visitors {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  {% endif %}
+{% endblock %}
+
 {% block content %}
 {# ===================== HERO SECTION ===================== #}
 {% set slider_mode = site.get('hero_slider_mode', 'background') %}
@@ -156,7 +181,17 @@
 <div class="container home-sections">
   {# ===================== STATISTICS STRIP ===================== #}
   {% if site.get('show_stats_section', '1') == '1' %}
-  <section class="stats-strip" aria-label="Community statistics">
+  <section class="stats-strip{% if site.get('show_total_visitors', '1') == '1' %} has-visitors{% endif %}" aria-label="Community statistics">
+    {% if site.get('show_total_visitors', '1') == '1' %}
+    <div class="stat-card">
+      <div class="stat-icon icon-purple">{{ icon('eye') }}</div>
+      <div>
+        <div class="stat-value">{{ '{:,}'.format(stats.total_visits) }}</div>
+        <div class="stat-label">Total Visitors</div>
+      </div>
+    </div>
+    {% endif %}
+
     <div class="stat-card">
       <div class="stat-icon icon-purple">{{ icon('users') }}</div>
       <div>

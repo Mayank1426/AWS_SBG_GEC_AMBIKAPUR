@@ -44,6 +44,7 @@ CONTENT_FIELDS = (
 
 VISIBILITY_KEYS = (
     "show_stats_section",
+    "show_total_visitors",
     "show_events_section",
     "show_quick_access_section",
     "show_announcements_section",

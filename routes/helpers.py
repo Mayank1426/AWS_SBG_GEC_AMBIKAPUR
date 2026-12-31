@@ -114,6 +114,12 @@ def get_unique_founding_cert_count() -> int:
     return int(row["total"]) if row and row["total"] is not None else 0
 
 
+def get_total_visits() -> int:
+    """Return total recorded public website visits across all days."""
+    row = query_one("SELECT COALESCE(SUM(visits), 0) AS total FROM daily_visits")
+    return int(row["total"]) if row and row["total"] is not None else 0
+
+
 def get_community_stats() -> dict:
     """Compute real database-driven homepage statistics with zero fabricated numbers."""
     founding_count = get_unique_founding_cert_count()
@@ -141,6 +147,7 @@ def get_community_stats() -> dict:
         "events_conducted": completed_events_count,
         "total_events": events_count,
         "certificates_issued": certificates_count,
+        "total_visits": get_total_visits(),
         "top_student": top_student,
     }
 
