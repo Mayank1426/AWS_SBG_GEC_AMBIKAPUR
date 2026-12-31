@@ -25,6 +25,7 @@ membership_bp = Blueprint("membership", __name__)
 def join():
     settings = get_site_settings()
     applications_open = settings.get("applications_open", "1") == "1"
+    google_form_url = (settings.get("founding_member_form_url") or "").strip()
     form_data = {}
     valid_experiences = {item[0] for item in EXPERIENCE_CHOICES}
 
@@ -32,6 +33,10 @@ def join():
         if not applications_open:
             flash("Founding Member applications are currently closed.", "error")
             return redirect(url_for("membership.join"))
+        if google_form_url:
+            return redirect(google_form_url)
+        flash("Applications are collected exclusively through the official Google Form.", "info")
+        return redirect(url_for("membership.join"))
 
         full_name = " ".join(clean_form_text(request.form, "full_name", 120).split())
         college_email = normalize_email(clean_form_text(request.form, "email", 180))
@@ -179,6 +184,7 @@ def join():
     return render_template(
         "pages/join.html",
         applications_open=applications_open,
+        google_form_url=google_form_url,
         branches=BRANCH_CHOICES,
         years=YEAR_CHOICES,
         experience_choices=EXPERIENCE_CHOICES,

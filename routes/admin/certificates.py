@@ -315,7 +315,16 @@ def certificates_list():
         "issued": query_one("SELECT COUNT(*) AS c FROM certificates WHERE status = 'issued'")["c"],
         "templates": query_one("SELECT COUNT(*) AS c FROM certificate_templates WHERE is_active = 1")["c"],
         "revoked": query_one("SELECT COUNT(*) AS c FROM certificates WHERE status = 'revoked'")["c"],
+        "downloads": query_one("SELECT COALESCE(SUM(download_count), 0) AS c FROM certificates")["c"],
     }
+    download_logs = query_all(
+        """
+        SELECT certificate_id, recipient_name, certificate_type, downloaded_at
+        FROM certificate_downloads
+        ORDER BY id DESC
+        LIMIT 200
+        """
+    )
     return render_template(
         "admin/certificates.html",
         certificates=certificates,
@@ -324,6 +333,7 @@ def certificates_list():
         category_labels=CATEGORY_LABELS,
         fonts=SUPPORTED_FONTS,
         stats=stats,
+        download_logs=download_logs,
         q=q,
         category=category,
         status=status,

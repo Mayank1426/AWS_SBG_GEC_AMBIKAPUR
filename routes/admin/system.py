@@ -210,8 +210,8 @@ def backup_export_json():
     tables = (
         "website_settings", "members", "founding_member_applications", "events",
         "event_registrations", "announcements", "media", "resources", "team_members",
-        "leaderboard", "certificate_templates", "certificates", "contact_messages",
-        "activity_logs",
+        "leaderboard", "certificate_templates", "certificates", "certificate_downloads",
+        "contact_messages", "daily_visits", "activity_logs",
     )
     snapshot = {
         "exported_at": datetime.now(timezone.utc).isoformat(),

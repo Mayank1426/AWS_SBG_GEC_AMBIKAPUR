@@ -30,7 +30,7 @@ _PG_NOW_TS = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"
 _PG_NOW_DATE = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')"
 
 # Tables that do NOT have an `id` column (skip auto RETURNING id on INSERT).
-_TABLES_WITHOUT_ID = frozenset({"website_settings"})
+_TABLES_WITHOUT_ID = frozenset({"website_settings", "daily_visits"})
 
 DEFAULT_SETTINGS = (
     ("site_name", "AWS Student Builder Group", "text", "Primary community brand name"),
@@ -72,6 +72,7 @@ DEFAULT_SETTINGS = (
     ("social_youtube", "", "url", "YouTube channel URL"),
     ("social_github", "", "url", "GitHub organization URL"),
     ("applications_open", "1", "boolean", "Toggle public Founding Member applications (1=open, 0=closed)"),
+    ("founding_member_form_url", "", "url", "Google Form URL for Founding Member applications (replaces default form)"),
     ("hero_primary_cta_text", "Join as Founding Member", "text", "Primary hero button label"),
     ("hero_primary_cta_url", "/join", "text", "Primary hero button destination"),
     ("hero_secondary_cta_text", "Explore Events", "text", "Secondary hero button label"),

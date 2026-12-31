@@ -210,15 +210,32 @@ def download(certificate_id: str):
         return redirect(url_for("certificates.verify", certificate_id=certificate["certificate_id"]))
 
     safe_name = f"{certificate['certificate_id']}.pdf"
+
+    def _record_download() -> None:
+        execute_db(
+            "UPDATE certificates SET download_count = download_count + 1, updated_at = datetime('now') WHERE id = ?",
+            (certificate["id"],),
+        )
+        execute_db(
+            """
+            INSERT INTO certificate_downloads
+                (certificate_db_id, certificate_id, recipient_name, certificate_type, downloaded_at)
+            VALUES (?, ?, ?, ?, datetime('now'))
+            """,
+            (
+                certificate["id"],
+                certificate["certificate_id"],
+                certificate["recipient_name"],
+                certificate["certificate_type"],
+            ),
+        )
+
     if is_supabase_path(certificate["pdf_path"]):
         pdf_bytes = fetch_bytes(certificate["pdf_path"])
         if not pdf_bytes:
             flash("The PDF file for this certificate could not be retrieved from cloud storage.", "info")
             return redirect(url_for("certificates.verify", certificate_id=certificate["certificate_id"]))
-        execute_db(
-            "UPDATE certificates SET download_count = download_count + 1, updated_at = datetime('now') WHERE id = ?",
-            (certificate["id"],),
-        )
+        _record_download()
         return Response(
             pdf_bytes,
             mimetype="application/pdf",
@@ -234,8 +251,5 @@ def download(certificate_id: str):
         flash("Unsafe file path blocked.", "error")
         return redirect(url_for("certificates.portal"))
 
-    execute_db(
-        "UPDATE certificates SET download_count = download_count + 1, updated_at = datetime('now') WHERE id = ?",
-        (certificate["id"],),
-    )
+    _record_download()
     return send_from_directory(file_path.parent, file_path.name, as_attachment=True, download_name=safe_name)

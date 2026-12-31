@@ -21,14 +21,14 @@
 
 {# Live Database Statistics #}
 <section class="admin-stats-grid" aria-label="Database statistics">
+  {{ admin_stat(stats.total_visits, 'Total User Visits (Today: ' ~ stats.today_visits ~ ')', 'eye', 'blue') }}
+  {{ admin_stat(stats.total_cert_downloads, 'Certificate Downloads', 'download', 'green') }}
   {{ admin_stat(stats.total_members, 'Total Members', 'users', 'purple') }}
   {{ admin_stat(stats.founding_members, 'Founding Members', 'shield-check', 'blue') }}
   {{ admin_stat(stats.pending_apps, 'Pending Applications', 'user-plus', 'amber') }}
   {{ admin_stat(stats.total_events, 'Total Events', 'calendar', 'purple') }}
-  {{ admin_stat(stats.upcoming_events, 'Upcoming Events', 'clock', 'green') }}
   {{ admin_stat(stats.issued_certs, 'Certificates Issued', 'award', 'green') }}
   {{ admin_stat(stats.total_announcements, 'Announcements', 'megaphone', 'pink') }}
-  {{ admin_stat(stats.total_resources, 'Learning Resources', 'book', 'blue') }}
 </section>
 
 <div class="admin-split">
@@ -226,6 +226,38 @@
     </div>
   </section>
 </div>
+
+{# Recent Certificate Downloads #}
+<section class="card">
+  <div class="card-head">
+    <div class="card-title-group">
+      <span class="card-icon icon-green">{{ icon('download') }}</span>
+      <h2>Recent Certificate Downloads ({{ stats.total_cert_downloads }})</h2>
+    </div>
+    {% if has_permission(current_admin, 'manage_certificates') %}
+      <a href="{{ url_for('admin.certificates_list') }}#downloadHistory" class="link-arrow">View All {{ icon('arrow-right') }}</a>
+    {% endif %}
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Student Name</th><th>Certificate ID</th><th>Category</th><th>Downloaded Time (UTC)</th></tr></thead>
+      <tbody>
+        {% if recent_downloads %}
+          {% for d in recent_downloads %}
+            <tr>
+              <td><strong>{{ d.recipient_name }}</strong></td>
+              <td><code>{{ d.certificate_id }}</code></td>
+              <td>{{ d.certificate_type | replace('_', ' ') | title }}</td>
+              <td style="white-space:nowrap;">{{ d.downloaded_at | fmt_date('%d %b %Y, %H:%M:%S') }}</td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(4, 'No certificates downloaded yet.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
 
 {# Recent Admin Activities #}
 <section class="card">

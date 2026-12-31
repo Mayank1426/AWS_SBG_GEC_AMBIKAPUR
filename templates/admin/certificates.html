@@ -21,8 +21,8 @@
 <section class="admin-stats-grid">
   {{ admin_stat(stats.total, 'Total Records', 'award', 'purple') }}
   {{ admin_stat(stats.issued, 'Issued PDFs', 'check-circle', 'green') }}
-  {{ admin_stat(stats.templates, 'Active Templates', 'image', 'blue') }}
-  {{ admin_stat(stats.revoked, 'Revoked', 'x-circle', 'pink') }}
+  {{ admin_stat(stats.downloads, 'Total Downloads', 'download', 'blue') }}
+  {{ admin_stat(stats.templates, 'Active Templates', 'image', 'amber') }}
 </section>
 
 {# ---------- Issued Certificate Records ---------- #}
@@ -80,6 +80,7 @@
             <th>Category</th>
             <th>Template</th>
             <th>Issue Date</th>
+            <th>Downloads</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -100,6 +101,7 @@
                 <td>{{ category_labels.get(c.certificate_type, c.certificate_type | replace('_', ' ') | title) }}</td>
                 <td>{{ c.template_name or c.template_key }}</td>
                 <td style="white-space:nowrap;">{{ c.issue_date | fmt_date }}</td>
+                <td><strong>{{ c.download_count or 0 }}</strong></td>
                 <td>
                   <span class="badge {% if c.status == 'issued' %}badge-green{% elif c.status == 'revoked' %}badge-red{% else %}badge-amber{% endif %}">
                     {{ c.status | replace('_', ' ') | title }}
@@ -146,7 +148,7 @@
               </tr>
             {% endfor %}
           {% else %}
-            {{ empty_row(8, 'No certificates issued yet. Configure your template below, then click "Generate Certificate".') }}
+            {{ empty_row(9, 'No certificates issued yet. Configure your template below, then click "Generate Certificate".') }}
           {% endif %}
         </tbody>
       </table>
@@ -212,6 +214,48 @@
 <form method="post" id="certSingleActionForm" action="" style="display:none;">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 </form>
+
+{# ---------- Certificate Download History ---------- #}
+<section class="card" id="downloadHistory">
+  <div class="card-head" style="flex-wrap:wrap;gap:10px;">
+    <div class="card-title-group">
+      <span class="card-icon icon-green">{{ icon('download') }}</span>
+      <h2>Certificate Download History (Total: {{ stats.downloads }})</h2>
+    </div>
+    <div class="search-input-wrap">
+      {{ icon('search') }}
+      <input type="search" class="form-control" placeholder="Search name or Certificate ID..." data-live-search="[data-dl-row]">
+    </div>
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Student Name</th>
+          <th>Certificate ID</th>
+          <th>Category</th>
+          <th>Download Time (UTC)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if download_logs %}
+          {% for d in download_logs %}
+            <tr data-dl-row data-search-text="{{ d.recipient_name }} {{ d.certificate_id }} {{ d.certificate_type }}">
+              <td>{{ loop.index }}</td>
+              <td><strong>{{ d.recipient_name }}</strong></td>
+              <td><code>{{ d.certificate_id }}</code></td>
+              <td>{{ category_labels.get(d.certificate_type, d.certificate_type | replace('_', ' ') | title) }}</td>
+              <td style="white-space:nowrap;">{{ d.downloaded_at | fmt_date('%d %b %Y, %H:%M:%S') }}</td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(5, 'No certificate downloads recorded yet.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
 
 {# ---------- Template Upload & Management ---------- #}
 <section class="admin-split">

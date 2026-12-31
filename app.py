@@ -2,7 +2,7 @@
 
 import getpass
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 import click
 from flask import Flask, g, jsonify, make_response, render_template, request, send_from_directory
@@ -197,6 +197,30 @@ def create_app(config_class: type[Config] = Config) -> Flask:
 
     @app.after_request
     def security_after_request(response):
+        # Track real public HTML page visits (1 compact daily counter row; ignores admin/bots/health).
+        try:
+            if (
+                request.method == "GET"
+                and response.status_code == 200
+                and response.mimetype == "text/html"
+                and g.get("current_admin") is None
+                and not request.path.startswith(("/admin", "/static", "/health", "/favicon", "/certificates/view", "/certificates/download"))
+            ):
+                ua = (request.headers.get("User-Agent") or "").lower()
+                if not any(b in ua for b in ("cron-job", "uptimerobot", "bot", "crawler", "spider", "pingdom", "render")):
+                    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    execute_db(
+                        """
+                        INSERT INTO daily_visits (visit_date, visits, updated_at)
+                        VALUES (?, 1, datetime('now'))
+                        ON CONFLICT(visit_date) DO UPDATE SET
+                            visits = daily_visits.visits + 1,
+                            updated_at = datetime('now')
+                        """,
+                        (today_iso,),
+                    )
+        except Exception:
+            pass
         return apply_security_headers(response)
 
     # Register modular blueprints & CLI commands

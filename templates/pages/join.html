@@ -39,89 +39,29 @@
       {% endif %}
 
       {% if applications_open %}
-        <form method="post" action="{{ url_for('membership.join') }}" data-validate novalidate>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="form-grid">
-            <div class="form-group full">
-              <label class="form-label" for="fm_name">Full Name <span class="req">*</span></label>
-              <input id="fm_name" name="full_name" type="text" class="form-control" required minlength="2"
-                     value="{{ form_data.get('full_name', '') }}" placeholder="Full name as on official records">
-              <span class="form-error"></span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="fm_email">College Email Address <span class="req">*</span></label>
-              <input id="fm_email" name="email" type="email" class="form-control" required
-                     value="{{ form_data.get('email', '') }}" placeholder="you@college.edu">
-              <span class="form-error"></span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="fm_personal_email">Personal Email Address <span class="req">*</span></label>
-              <input id="fm_personal_email" name="personal_email" type="email" class="form-control" required
-                     value="{{ form_data.get('personal_email', '') }}" placeholder="you@gmail.com">
-              <span class="form-error"></span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="fm_branch">Branch <span class="req">*</span></label>
-              <select id="fm_branch" name="branch" class="form-control" required>
-                <option value="">Select branch</option>
-                {% for b in branches %}
-                  <option value="{{ b }}"{% if form_data.get('branch') == b %} selected{% endif %}>{{ b }}</option>
-                {% endfor %}
-              </select>
-              <span class="form-error"></span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="fm_year">Current Academic Year <span class="req">*</span></label>
-              <select id="fm_year" name="year_of_study" class="form-control" required>
-                <option value="">Select academic year</option>
-                {% for y in years %}
-                  <option value="{{ y }}"{% if form_data.get('year_of_study') == y %} selected{% endif %}>{{ y }}</option>
-                {% endfor %}
-              </select>
-              <span class="form-error"></span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="fm_roll">Student ID / Enrollment Number <span class="req">*</span></label>
-              <input id="fm_roll" name="student_id" type="text" class="form-control" required minlength="4"
-                     value="{{ form_data.get('student_id', '') }}" placeholder="e.g. 313302224016">
-              <span class="form-error"></span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="fm_phone">Contact Number <span class="req">*</span></label>
-              <input id="fm_phone" name="phone" type="tel" class="form-control" required minlength="10"
-                     value="{{ form_data.get('phone', '') }}" placeholder="+91 98765 43210">
-              <span class="form-error"></span>
-            </div>
-
-            <div class="form-group full">
-              <label class="form-label" for="fm_exp">AWS / Cloud Experience (Optional)</label>
-              <select id="fm_exp" name="aws_experience" class="form-control">
-                {% for val, label in experience_choices %}
-                  <option value="{{ val }}"{% if form_data.get('aws_experience', 'beginner') == val %} selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-              </select>
-            </div>
-
-            <div class="form-group full">
-              <label class="form-label" for="fm_motivation">Short Note / Motivation (Optional)</label>
-              <textarea id="fm_motivation" name="motivation" class="form-control" rows="3"
-                        placeholder="Briefly share why you'd like to contribute to AWS SBG...">{{ form_data.get('motivation', '') }}</textarea>
-            </div>
+        {% set fm_url = google_form_url or site.get('founding_member_form_url', '') %}
+        {% if fm_url %}
+          <div style="text-align:center;padding:24px 12px 12px;">
+            <div class="empty-state-icon" style="margin:0 auto 14px;width:58px;height:58px;">{{ icon('file-text') }}</div>
+            <h3 style="font-size:1.22rem;margin-bottom:8px;">Apply via Official Google Form</h3>
+            <p style="color:var(--text-secondary);font-size:0.92rem;max-width:480px;margin:0 auto 22px;line-height:1.6;">
+              Founding Member applications are collected directly through our official Google Form. Click below to open the form and submit your details.
+            </p>
+            <a href="{{ fm_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="padding:13px 26px;font-size:0.95rem;">
+              Open Founding Member Google Form {{ icon('external') }}
+            </a>
+            <p class="form-hint" style="margin-top:14px;">
+              Opens in a new tab. Once verified by our admin team, approved students are added to the Founding Members directory and become eligible for their certificate.
+            </p>
           </div>
-
-          <button type="submit" class="btn btn-primary btn-block" style="margin-top:18px;">
-            Submit Application {{ icon('arrow-right') }}
-          </button>
-          <p class="form-hint" style="margin-top:10px;text-align:center;">
-            Your details are kept private and never published publicly. All applications remain Pending until reviewed by an administrator.
-          </p>
-        </form>
+        {% else %}
+          <div class="info-box info-box-amber" style="text-align:center;padding:22px;">
+            <strong>Google Form link coming soon.</strong>
+            <p style="margin-top:6px;">
+              Our Founding Member Google Form has not been published yet. Please check back shortly or visit the Announcements page.
+            </p>
+          </div>
+        {% endif %}
       {% else %}
         <div class="info-box info-box-amber">
           <strong>Applications are currently closed.</strong>

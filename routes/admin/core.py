@@ -103,7 +103,17 @@ def logout():
 @admin_bp.route("/dashboard")
 @login_required
 def dashboard():
+    from datetime import datetime, timezone
+
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    total_visits = query_one("SELECT COALESCE(SUM(visits), 0) AS c FROM daily_visits")["c"]
+    today_visits = query_one("SELECT COALESCE(visits, 0) AS c FROM daily_visits WHERE visit_date = ?", (today_iso,))
+    total_cert_downloads = query_one("SELECT COALESCE(SUM(download_count), 0) AS c FROM certificates")["c"]
+
     stats = {
+        "total_visits": total_visits,
+        "today_visits": today_visits["c"] if today_visits else 0,
+        "total_cert_downloads": total_cert_downloads,
         "total_members": query_one("SELECT COUNT(*) AS c FROM members")["c"],
         "founding_members": query_one("SELECT COUNT(*) AS c FROM members WHERE member_type = 'founding' AND status = 'active'")["c"],
         "pending_apps": query_one("SELECT COUNT(*) AS c FROM founding_member_applications WHERE status = 'pending'")["c"],
@@ -120,6 +130,9 @@ def dashboard():
 
     recent_activities = query_all(
         "SELECT admin_username, action, module, description, created_at FROM activity_logs ORDER BY id DESC LIMIT 6"
+    )
+    recent_downloads = query_all(
+        "SELECT certificate_id, recipient_name, certificate_type, downloaded_at FROM certificate_downloads ORDER BY id DESC LIMIT 10"
     )
     recent_applications = query_all(
         "SELECT id, application_code, full_name, branch, year_of_study, status, created_at FROM founding_member_applications ORDER BY id DESC LIMIT 5"
@@ -138,6 +151,7 @@ def dashboard():
         "admin/dashboard.html",
         stats=stats,
         recent_activities=recent_activities,
+        recent_downloads=recent_downloads,
         recent_applications=recent_applications,
         upcoming_events=upcoming_events,
         recent_certs=recent_certs,

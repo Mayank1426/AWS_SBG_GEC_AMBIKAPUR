@@ -82,6 +82,14 @@
       </label>
     </div>
 
+    <div class="form-group" style="margin-bottom:14px;">
+      <label class="form-label" for="fm_google_form_url">Founding Member Google Form URL</label>
+      <input id="fm_google_form_url" name="founding_member_form_url" type="url" class="form-control"
+             value="{{ settings.get('founding_member_form_url', '') }}"
+             placeholder="https://forms.gle/... or https://docs.google.com/forms/...">
+      <span class="form-hint">Displayed on the public <code>/join</code> page instead of the default application form.</span>
+    </div>
+
     <div class="form-grid">
       <div class="form-group full">
         <label class="form-label" for="maint_heading">Maintenance Heading</label>

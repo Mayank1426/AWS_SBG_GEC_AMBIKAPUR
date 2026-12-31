@@ -8,14 +8,16 @@ from flask import Response, flash, g, redirect, render_template, request, url_fo
 
 from db import DB_INTEGRITY_ERRORS, execute_db, get_db, query_all, query_one
 from routes.admin import admin_bp
-from routes.admin.common import log_activity, match_spreadsheet_col, parse_spreadsheet_rows
+from routes.admin.common import log_activity, match_spreadsheet_col, parse_spreadsheet_rows, upsert_settings
 from routes.helpers import (
     BRANCH_CHOICES,
     YEAR_CHOICES,
     clean_form_text,
     generate_member_code,
+    get_site_settings,
     is_valid_email,
     is_valid_phone,
+    is_valid_url,
     normalize_email,
     normalize_student_id,
 )
@@ -510,6 +512,7 @@ def applications_list():
         "approved": query_one("SELECT COUNT(*) AS c FROM founding_member_applications WHERE status = 'approved'")["c"],
         "rejected": query_one("SELECT COUNT(*) AS c FROM founding_member_applications WHERE status = 'rejected'")["c"],
     }
+    site_cfg = get_site_settings()
     return render_template(
         "admin/applications.html",
         applications=applications,
@@ -522,7 +525,31 @@ def applications_list():
         page=page,
         total_pages=total_pages,
         total_filtered=total_filtered,
+        founding_member_form_url=site_cfg.get("founding_member_form_url", ""),
+        applications_open=site_cfg.get("applications_open", "1") == "1",
     )
+
+
+@admin_bp.route("/applications/form-url", methods=("POST",))
+@permission_required("manage_applications")
+def applications_save_form_url():
+    """Save or clear the public Founding Member Google Form URL and open/closed status."""
+    form_url = clean_form_text(request.form, "founding_member_form_url", 400)
+    apps_open = "1" if request.form.get("applications_open") == "1" else "0"
+    if form_url and not is_valid_url(form_url):
+        flash("Google Form link must start with https:// or http://.", "error")
+        return redirect(url_for("admin.applications_list"))
+    upsert_settings({
+        "founding_member_form_url": form_url,
+        "applications_open": apps_open,
+    })
+    log_activity(
+        "founding_form_updated",
+        "applications",
+        f"Updated Founding Member Google Form link (open={apps_open}, set={bool(form_url)}).",
+    )
+    flash("Founding Member Google Form settings saved! Public /join page updated immediately.", "success")
+    return redirect(url_for("admin.applications_list"))
 
 
 @admin_bp.route("/applications/<int:app_id>/decide", methods=("POST",))

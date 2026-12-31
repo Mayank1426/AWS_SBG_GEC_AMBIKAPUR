@@ -351,3 +351,23 @@ CREATE TABLE IF NOT EXISTS backup_history (
     notes      TEXT DEFAULT '',
     created_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
 );
+
+-- 18. Daily Public Website Visit Counter (1 compact row per day, excludes admin/health/bots)
+CREATE TABLE IF NOT EXISTS daily_visits (
+    visit_date TEXT PRIMARY KEY,
+    visits     INTEGER NOT NULL DEFAULT 0 CHECK (visits >= 0),
+    updated_at TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+-- 19. Certificate Download History (tracks name, certificate ID, category & timestamp)
+CREATE TABLE IF NOT EXISTS certificate_downloads (
+    id                BIGSERIAL PRIMARY KEY,
+    certificate_db_id BIGINT REFERENCES certificates (id) ON DELETE SET NULL,
+    certificate_id    TEXT NOT NULL,
+    recipient_name    TEXT NOT NULL,
+    certificate_type  TEXT NOT NULL DEFAULT 'participation',
+    downloaded_at     TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE INDEX IF NOT EXISTS idx_cert_dl_time ON certificate_downloads (downloaded_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_cert_dl_code ON certificate_downloads (certificate_id);

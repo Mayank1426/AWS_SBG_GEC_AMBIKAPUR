@@ -144,6 +144,7 @@ def settings_page():
             "social_github": clean_form_text(request.form, "social_github", 300),
             "site_logo_path": clean_form_text(request.form, "site_logo_path", 300),
             "applications_open": "1" if request.form.get("applications_open") == "1" else "0",
+            "founding_member_form_url": clean_form_text(request.form, "founding_member_form_url", 400),
             # Maintenance Mode & custom maintenance page
             "maintenance_mode": "1" if request.form.get("maintenance_mode") == "1" else "0",
             "maintenance_heading": clean_form_text(request.form, "maintenance_heading", 160) or "We'll Be Right Back!",
@@ -176,6 +177,7 @@ def settings_page():
             "social_instagram",
             "social_youtube",
             "social_github",
+            "founding_member_form_url",
             "maintenance_button_url",
             "popup_button_url",
         ):
