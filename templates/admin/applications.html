@@ -9,38 +9,28 @@
 <div class="admin-page-head">
   <div>
     <h1>Founding Member Applications</h1>
-    <p>Configure your official Google Form link for public applicants, review submissions, and import responses in Members.</p>
+    <p>Review built-in Founding Member applications submitted on <code>/join</code>, approve/reject applicants, and generate certificates.</p>
   </div>
 </div>
 
-{# Founding Member Google Form Configuration #}
+{# Applications Open / Closed Control #}
 <section class="card" style="border-left:4px solid var(--purple-600);">
-  <div class="card-head" style="flex-wrap:wrap;gap:8px;">
+  <div class="card-head" style="flex-wrap:wrap;gap:10px;">
     <div>
-      <h2>Public Founding Member Google Form</h2>
+      <h2>Public Application Form Status</h2>
       <p style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">
-        The public <code>/join</code> page shows your official Google Form button instead of the default form.
+        Visitors apply directly on <code>/join</code> with Name, Email, College (GEC Ambikapur or Other), and Confirmation checkbox.
       </p>
     </div>
-    {% if founding_member_form_url %}
-      <a href="{{ founding_member_form_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-xs">
-        {{ icon('external') }} Open Current Form
-      </a>
-    {% endif %}
-  </div>
-  <form method="post" action="{{ url_for('admin.applications_save_form_url') }}" data-loading>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-      <input name="founding_member_form_url" type="url" class="form-control" style="flex:1;min-width:260px;"
-             value="{{ founding_member_form_url }}"
-             placeholder="https://forms.gle/... or https://docs.google.com/forms/...">
+    <form method="post" action="{{ url_for('admin.applications_save_form_url') }}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="toggle-item" style="padding:8px 12px;">
         <input type="checkbox" name="applications_open" value="1"{% if applications_open %} checked{% endif %}>
         <span>Applications Open</span>
       </label>
-      <button type="submit" class="btn btn-primary btn-sm">{{ icon('check-circle') }} Save Google Form</button>
-    </div>
-  </form>
+      <button type="submit" class="btn btn-primary btn-sm">{{ icon('check-circle') }} Save Status</button>
+    </form>
+  </div>
 </section>
 
 <div class="filter-bar" style="margin-bottom:0;">
@@ -82,7 +72,7 @@
         <tr>
           <th>Application ID</th>
           <th>Applicant &amp; Emails</th>
-          <th>Branch / Year</th>
+          <th>College / Details</th>
           <th>Status</th>
           <th>Submitted / Reviewed</th>
           <th>Review Action</th>
@@ -115,6 +105,7 @@
                 <details style="margin-top:5px;">
                   <summary style="cursor:pointer;font-size:0.75rem;color:var(--purple-600);font-weight:700;">View Full Details</summary>
                   <div style="margin-top:6px;padding:10px;border-radius:8px;background:var(--bg-lavender-soft);font-size:0.78rem;line-height:1.5;">
+                    <p><strong>College:</strong> {{ a.college_name or '—' }}</p>
                     <p><strong>Contact:</strong> {{ a.phone or '—' }}</p>
                     <p><strong>Enrollment No.:</strong> {{ a.student_id or '—' }}</p>
                     <p><strong>Experience:</strong> {{ a.aws_experience | title }}</p>
@@ -124,7 +115,14 @@
                   </div>
                 </details>
               </td>
-              <td>{{ a.branch | branch_short }}<div style="font-size:0.74rem;color:var(--text-muted);">{{ a.year_of_study }}</div></td>
+              <td>
+                {% if a.college_name %}
+                  <div style="font-size:0.82rem;font-weight:600;">{{ a.college_name }}</div>
+                {% endif %}
+                {% if a.branch and a.branch != 'Not Specified' %}
+                  <div style="font-size:0.74rem;color:var(--text-muted);">{{ a.branch | branch_short }}{% if a.year_of_study and a.year_of_study != 'Not Specified' %} · {{ a.year_of_study }}{% endif %}</div>
+                {% endif %}
+              </td>
               <td>
                 <span class="badge {% if a.status == 'approved' %}badge-green{% elif a.status == 'rejected' %}badge-red{% else %}badge-amber{% endif %}">
                   {{ a.status | title }}

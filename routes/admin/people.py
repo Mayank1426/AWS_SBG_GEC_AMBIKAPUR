@@ -465,9 +465,9 @@ def applications_list():
         like = f"%{q}%"
         where_sql += """ AND (
             a.full_name LIKE ? OR a.email LIKE ? OR a.personal_email LIKE ?
-            OR a.student_id LIKE ? OR a.application_code LIKE ?
+            OR a.student_id LIKE ? OR a.application_code LIKE ? OR a.college_name LIKE ?
         )"""
-        params.extend([like, like, like, like, like])
+        params.extend([like, like, like, like, like, like])
 
     total_filtered = query_one(
         f"SELECT COUNT(*) AS c FROM founding_member_applications a{where_sql}",
@@ -533,22 +533,16 @@ def applications_list():
 @admin_bp.route("/applications/form-url", methods=("POST",))
 @permission_required("manage_applications")
 def applications_save_form_url():
-    """Save or clear the public Founding Member Google Form URL and open/closed status."""
-    form_url = clean_form_text(request.form, "founding_member_form_url", 400)
+    """Toggle the public Founding Member application form open/closed."""
     apps_open = "1" if request.form.get("applications_open") == "1" else "0"
-    if form_url and not is_valid_url(form_url):
-        flash("Google Form link must start with https:// or http://.", "error")
-        return redirect(url_for("admin.applications_list"))
-    upsert_settings({
-        "founding_member_form_url": form_url,
-        "applications_open": apps_open,
-    })
+    upsert_settings({"applications_open": apps_open})
+    state = "OPEN" if apps_open == "1" else "CLOSED"
     log_activity(
         "founding_form_updated",
         "applications",
-        f"Updated Founding Member Google Form link (open={apps_open}, set={bool(form_url)}).",
+        f"Founding Member application form set to {state}.",
     )
-    flash("Founding Member Google Form settings saved! Public /join page updated immediately.", "success")
+    flash(f"Founding Member applications are now {state}.", "success")
     return redirect(url_for("admin.applications_list"))
 
 
@@ -619,10 +613,10 @@ def applications_decide(app_id: int):
                 cur = conn.execute(
                     """
                     INSERT INTO members
-                        (member_code, full_name, email, personal_email, phone, student_id, branch,
+                        (member_code, full_name, email, personal_email, phone, student_id, college_name, branch,
                          year_of_study, member_type, status, linkedin_url, github_url,
                          application_id, approved_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'founding', 'active', ?, ?, ?, datetime('now'))
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'founding', 'active', ?, ?, ?, datetime('now'))
                     """,
                     (
                         member_code,
@@ -631,6 +625,7 @@ def applications_decide(app_id: int):
                         norm_pemail,
                         app_row["phone"],
                         norm_sid or None,
+                        app_row["college_name"] or "",
                         app_row["branch"],
                         app_row["year_of_study"],
                         app_row["linkedin_url"],

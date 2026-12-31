@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS members (
     email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
     phone         TEXT DEFAULT '',
     student_id    TEXT UNIQUE,
+    college_name  TEXT DEFAULT '',
     branch        TEXT NOT NULL,
     year_of_study TEXT NOT NULL,
     member_type   TEXT NOT NULL DEFAULT 'community'
@@ -44,6 +45,7 @@ CREATE TABLE IF NOT EXISTS founding_member_applications (
     email           TEXT NOT NULL COLLATE NOCASE,
     phone           TEXT NOT NULL DEFAULT '',
     student_id      TEXT NOT NULL DEFAULT '',
+    college_name    TEXT DEFAULT '',
     branch          TEXT NOT NULL,
     year_of_study   TEXT NOT NULL,
     aws_experience  TEXT NOT NULL DEFAULT 'beginner'

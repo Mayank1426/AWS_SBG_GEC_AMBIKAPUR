@@ -4,6 +4,74 @@
 
 {% block title %}Join as Founding Member – {{ site.site_name }} {{ site.college_name }}{% endblock %}
 
+{% block extra_head %}
+<style>
+  .college-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .college-radio-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1.5px solid var(--border-subtle, #e2e8f0);
+    border-radius: 12px;
+    background: var(--bg-surface, #fff);
+    cursor: pointer;
+    font-size: 0.92rem;
+    font-weight: 500;
+    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  }
+  .college-radio-option:hover {
+    border-color: var(--purple-400, #a78bfa);
+  }
+  .college-radio-option input[type="radio"] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--purple-600, #7c3aed);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .college-radio-option.is-selected {
+    border-color: var(--purple-600, #7c3aed);
+    background: rgba(124, 58, 237, 0.06);
+    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.1);
+  }
+  .confirm-check-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px 14px;
+    border-radius: 12px;
+    border: 1.5px solid var(--border-subtle, #e2e8f0);
+    background: rgba(124, 58, 237, 0.04);
+    font-size: 0.88rem;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+  .confirm-check-box input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: var(--purple-600, #7c3aed);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  html[data-color-mode="dark"] .college-radio-option,
+  html[data-color-mode="dark"] .confirm-check-box {
+    border-color: rgba(148, 163, 184, 0.25);
+    background: rgba(30, 41, 59, 0.55);
+  }
+  html[data-color-mode="dark"] .college-radio-option.is-selected {
+    border-color: #a78bfa;
+    background: rgba(139, 92, 246, 0.18);
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 {{ page_hero(
   'Founding Cohort',
@@ -31,43 +99,74 @@
         <div class="info-box" style="margin-bottom:18px;">
           <strong>Application Submitted Successfully{% if submitted_ref %} ({{ submitted_ref }}){% endif %}!</strong>
           <p style="margin-top:4px;">
-            Your application has been saved securely in our database with status <strong>Pending</strong>.
-            No applications are auto-approved and no certificates are issued automatically. Once reviewed
-            by an authorized administrator, approved students receive a unique Founding Member ID.
+            Your application has been saved securely with status <strong>Pending</strong>.
+            Once verified by an administrator, your Founding Member certificate will be available to view and download on the
+            <a href="{{ url_for('certificates.portal') }}" style="color:var(--purple-600);font-weight:700;">Certificate Portal</a>
+            within <strong>12 hours</strong>.
           </p>
         </div>
       {% endif %}
 
       {% if applications_open %}
-        {% set fm_url = google_form_url or site.get('founding_member_form_url', '') %}
-        {% if fm_url %}
-          <div style="text-align:center;padding:24px 12px 12px;">
-            <div class="empty-state-icon" style="margin:0 auto 14px;width:58px;height:58px;">{{ icon('file-text') }}</div>
-            <h3 style="font-size:1.22rem;margin-bottom:8px;">Apply via Official Google Form</h3>
-            <p style="color:var(--text-secondary);font-size:0.92rem;max-width:480px;margin:0 auto 22px;line-height:1.6;">
-              Founding Member applications are collected directly through our official Google Form. Click below to open the form and submit your details.
-            </p>
-            <a href="{{ fm_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="padding:13px 26px;font-size:0.95rem;">
-              Open Founding Member Google Form {{ icon('external') }}
-            </a>
-            <p class="form-hint" style="margin-top:14px;">
-              Opens in a new tab. Once verified by our admin team, approved students are added to the Founding Members directory.
-            </p>
-            <div class="info-box" style="margin-top:16px;text-align:left;">
-              <strong>{{ icon('clock') }} Certificate Timeline:</strong>
-              After applying, your Founding Member certificate will be available to view and download on the
-              <a href="{{ url_for('certificates.portal') }}" style="color:var(--purple-600);font-weight:700;">Certificate Portal</a>
-              within <strong>12 hours</strong>.
+        <form method="post" action="{{ url_for('membership.join') }}" style="display:flex;flex-direction:column;gap:16px;" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="form-group">
+            <label class="form-label" for="fm_full_name">Full Name <span class="req">*</span></label>
+            <input id="fm_full_name" name="full_name" type="text" class="form-control" required maxlength="120"
+                   placeholder="Enter your full name" value="{{ form_data.full_name }}">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="fm_email">Email Address <span class="req">*</span></label>
+            <input id="fm_email" name="email" type="email" class="form-control" required maxlength="180"
+                   placeholder="Enter your email address" value="{{ form_data.email }}">
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">College <span class="req">*</span></span>
+            <div class="college-radio-group" role="radiogroup" aria-label="Select your college">
+              <label class="college-radio-option{% if form_data.college_option != 'other' %} is-selected{% endif %}" data-college-card>
+                <input type="radio" name="college_option" value="gec_ambikapur"
+                       {% if form_data.college_option != 'other' %} checked{% endif %} required>
+                <span>{{ default_college_name }}</span>
+              </label>
+              <label class="college-radio-option{% if form_data.college_option == 'other' %} is-selected{% endif %}" data-college-card>
+                <input type="radio" name="college_option" value="other"
+                       {% if form_data.college_option == 'other' %} checked{% endif %} required>
+                <span>Other (if you belong to another college)</span>
+              </label>
             </div>
           </div>
-        {% else %}
-          <div class="info-box info-box-amber" style="text-align:center;padding:22px;">
-            <strong>Google Form link coming soon.</strong>
-            <p style="margin-top:6px;">
-              Our Founding Member Google Form has not been published yet. Please check back shortly or visit the Announcements page.
-            </p>
+
+          <div class="form-group" id="otherCollegeWrap"{% if form_data.college_option != 'other' %} style="display:none;"{% endif %}>
+            <label class="form-label" for="fm_other_college">College Name <span class="req">*</span></label>
+            <textarea id="fm_other_college" name="other_college_name" class="form-control" rows="2" maxlength="200"
+                      placeholder="Enter your full college / university name"
+                      {% if form_data.college_option == 'other' %} required{% endif %}>{{ form_data.other_college_name }}</textarea>
           </div>
-        {% endif %}
+
+          <div class="form-group">
+            <label class="confirm-check-box" for="fm_confirm">
+              <input id="fm_confirm" type="checkbox" name="confirmation" value="1"
+                     {% if form_data.confirmation == '1' %} checked{% endif %} required>
+              <span>I confirm that the details entered above (name, email, and college) are true and accurate, and I wish to apply as a Founding Member of {{ site.site_name }} – {{ site.college_name }}. <span class="req">*</span></span>
+            </label>
+          </div>
+
+          <div>
+            <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:13px 20px;font-size:0.95rem;">
+              {{ icon('check-circle') }} Submit Founding Member Application
+            </button>
+          </div>
+        </form>
+
+        <div class="info-box" style="margin-top:16px;">
+          <strong>{{ icon('clock') }} Certificate Timeline:</strong>
+          After applying, your Founding Member certificate will be available to view and download on the
+          <a href="{{ url_for('certificates.portal') }}" style="color:var(--purple-600);font-weight:700;">Certificate Portal</a>
+          within <strong>12 hours</strong>.
+        </div>
       {% else %}
         <div class="info-box info-box-amber">
           <strong>Applications are currently closed.</strong>
@@ -87,7 +186,7 @@
         <div class="steps-list">
           <div class="step-item">
             <span class="step-num">1</span>
-            <div><strong>Submit Application</strong><span>Provide your official name, emails, branch, academic year, enrollment number, and contact.</span></div>
+            <div><strong>Submit Application</strong><span>Enter your full name, email address, select your college, and tick the confirmation box.</span></div>
           </div>
           <div class="step-item">
             <span class="step-num">2</span>
@@ -116,4 +215,31 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var radios = Array.prototype.slice.call(document.querySelectorAll('input[name="college_option"]'));
+  var otherWrap = document.getElementById('otherCollegeWrap');
+  var otherInput = document.getElementById('fm_other_college');
+  if (!radios.length || !otherWrap || !otherInput) return;
+
+  function syncCollegeUI() {
+    var isOther = false;
+    radios.forEach(function (r) {
+      var card = r.closest('[data-college-card]');
+      if (card) card.classList.toggle('is-selected', r.checked);
+      if (r.checked && r.value === 'other') isOther = true;
+    });
+    otherWrap.style.display = isOther ? '' : 'none';
+    otherInput.required = isOther;
+  }
+
+  radios.forEach(function (r) {
+    r.addEventListener('change', syncCollegeUI);
+  });
+  syncCollegeUI();
+})();
+</script>
 {% endblock %}

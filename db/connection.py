@@ -462,6 +462,8 @@ def _init_postgres(app) -> None:
             "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_width INTEGER NOT NULL DEFAULT 3",
             "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_speed INTEGER NOT NULL DEFAULT 13",
             "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_direction TEXT DEFAULT 'normal'",
+            "ALTER TABLE founding_member_applications ADD COLUMN IF NOT EXISTS college_name TEXT DEFAULT ''",
+            "ALTER TABLE members ADD COLUMN IF NOT EXISTS college_name TEXT DEFAULT ''",
         ):
             conn.execute(col_sql)
         conn.commit()
@@ -491,8 +493,10 @@ def _init_sqlite(app) -> None:
         # Safe additive Phase 4 Founding Member workflow columns
         _ensure_column(conn, "founding_member_applications", "application_code", "TEXT DEFAULT ''")
         _ensure_column(conn, "founding_member_applications", "personal_email", "TEXT DEFAULT ''")
+        _ensure_column(conn, "founding_member_applications", "college_name", "TEXT DEFAULT ''")
         _ensure_column(conn, "members", "member_code", "TEXT DEFAULT ''")
         _ensure_column(conn, "members", "personal_email", "TEXT DEFAULT ''")
+        _ensure_column(conn, "members", "college_name", "TEXT DEFAULT ''")
         _ensure_column(conn, "members", "application_id", "INTEGER REFERENCES founding_member_applications (id) ON DELETE SET NULL")
         _ensure_column(conn, "members", "approved_at", "TEXT")
         conn.execute(
