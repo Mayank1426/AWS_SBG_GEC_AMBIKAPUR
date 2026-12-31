@@ -1152,7 +1152,24 @@
 /* --------------------------------------------------------------------------
    Responsive Breakpoints
    -------------------------------------------------------------------------- */
-@media (max-width: 1220px) {
+@media (max-width: 1360px) {
+  .site-header .container {
+    padding: 0 16px;
+  }
+
+  .nav-link,
+  .nav-dropdown-btn {
+    padding: 6px 7px;
+    font-size: 0.75rem;
+  }
+
+  .nav-cta-btn {
+    padding: 7px 11px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (max-width: 1240px) {
   .primary-nav {
     position: fixed;
     top: var(--header-h);
@@ -1256,6 +1273,10 @@
 
   .header-actions .nav-cta-btn {
     display: none;
+  }
+
+  .brand-link {
+    flex-shrink: 1;
   }
 
   .stats-strip,
