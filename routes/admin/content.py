@@ -48,6 +48,13 @@ VISIBILITY_KEYS = (
     "show_leaderboard_section",
     "show_gallery_section",
     "show_join_cta_section",
+    "show_cert_stats_section",
+    "show_cert_issued_stat",
+    "show_cert_founding_stat",
+    "show_cert_events_stat",
+    "show_cert_downloads_stat",
+    "show_recent_certificates",
+    "show_cert_how_to",
 )
 
 

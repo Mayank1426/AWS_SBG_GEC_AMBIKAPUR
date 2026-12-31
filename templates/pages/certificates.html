@@ -13,36 +13,51 @@
 ) }}
 
 <div class="container" style="display:flex;flex-direction:column;gap:22px;">
-  <section class="grid-4">
-    <div class="stat-card">
-      <div class="stat-icon icon-purple">{{ icon('award') }}</div>
-      <div>
-        <div class="stat-value">{{ stats.issued }}</div>
-        <div class="stat-label">Issued Certificates</div>
-      </div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-icon icon-amber">{{ icon('shield-check') }}</div>
-      <div>
-        <div class="stat-value">{{ stats.founding }}</div>
-        <div class="stat-label">Founding Certificates</div>
-      </div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-icon icon-blue">{{ icon('calendar') }}</div>
-      <div>
-        <div class="stat-value">{{ stats.events }}</div>
-        <div class="stat-label">Event Certificates</div>
-      </div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-icon icon-green">{{ icon('download') }}</div>
-      <div>
-        <div class="stat-value">{{ stats.downloads }}</div>
-        <div class="stat-label">Total Downloads</div>
-      </div>
-    </div>
-  </section>
+  {% set show_issued = (site.get('show_cert_issued_stat', '1') == '1') %}
+  {% set show_founding = (site.get('show_cert_founding_stat', '1') == '1') %}
+  {% set show_events = (site.get('show_cert_events_stat', '1') == '1') %}
+  {% set show_downloads = (site.get('show_cert_downloads_stat', '0') == '1') %}
+  {% set visible_stat_count = (1 if show_issued else 0) + (1 if show_founding else 0) + (1 if show_events else 0) + (1 if show_downloads else 0) %}
+  {% if site.get('show_cert_stats_section', '1') == '1' and visible_stat_count > 0 %}
+    <section class="{% if visible_stat_count >= 2 %}grid-{{ visible_stat_count }}{% endif %}"{% if visible_stat_count == 1 %} style="max-width:380px;"{% endif %}>
+      {% if show_issued %}
+        <div class="stat-card">
+          <div class="stat-icon icon-purple">{{ icon('award') }}</div>
+          <div>
+            <div class="stat-value">{{ stats.issued }}</div>
+            <div class="stat-label">Issued Certificates</div>
+          </div>
+        </div>
+      {% endif %}
+      {% if show_founding %}
+        <div class="stat-card">
+          <div class="stat-icon icon-amber">{{ icon('shield-check') }}</div>
+          <div>
+            <div class="stat-value">{{ stats.founding }}</div>
+            <div class="stat-label">Founding Certificates</div>
+          </div>
+        </div>
+      {% endif %}
+      {% if show_events %}
+        <div class="stat-card">
+          <div class="stat-icon icon-blue">{{ icon('calendar') }}</div>
+          <div>
+            <div class="stat-value">{{ stats.events }}</div>
+            <div class="stat-label">Event Certificates</div>
+          </div>
+        </div>
+      {% endif %}
+      {% if show_downloads %}
+        <div class="stat-card">
+          <div class="stat-icon icon-green">{{ icon('download') }}</div>
+          <div>
+            <div class="stat-value">{{ stats.downloads }}</div>
+            <div class="stat-label">Total Downloads</div>
+          </div>
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
 
   {# Instant Direct Download Search (Member ID, Name, Email, or Certificate ID) #}
   <section class="card cert-search-card">
@@ -155,7 +170,11 @@
     {% endif %}
   </section>
 
-  <section class="split-layout">
+  {% set show_recent = show_recent_certificates %}
+  {% set show_howto = (site.get('show_cert_how_to', '1') == '1') %}
+  {% if show_recent or show_howto %}
+  <section class="{% if show_recent and show_howto %}split-layout{% endif %}">
+    {% if show_recent %}
     <div class="card">
       <div class="card-head">
         <h2>Recently Issued Certificates</h2>
@@ -214,7 +233,9 @@
         ) }}
       {% endif %}
     </div>
+    {% endif %}
 
+    {% if show_howto %}
     <div class="card">
       <div class="card-head">
         <div class="card-title-group">
@@ -237,7 +258,9 @@
         </div>
       </div>
     </div>
+    {% endif %}
   </section>
+  {% endif %}
 </div>
 {% endblock %}
 

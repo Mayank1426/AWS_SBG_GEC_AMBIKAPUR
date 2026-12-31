@@ -100,6 +100,13 @@ DEFAULT_SETTINGS = (
     ("show_leaderboard_section", "1", "boolean", "Show Community Leaderboard section on homepage"),
     ("show_gallery_section", "1", "boolean", "Show Media Gallery section on homepage"),
     ("show_join_cta_section", "1", "boolean", "Show Join AWS Community CTA card on homepage"),
+    ("show_cert_stats_section", "1", "boolean", "Show Statistics strip on public Certificate page"),
+    ("show_cert_issued_stat", "1", "boolean", "Show Issued Certificates count card"),
+    ("show_cert_founding_stat", "1", "boolean", "Show Founding Certificates count card"),
+    ("show_cert_events_stat", "1", "boolean", "Show Event Certificates count card"),
+    ("show_cert_downloads_stat", "0", "boolean", "Show Total Downloads count card on public Certificate page"),
+    ("show_recent_certificates", "0", "boolean", "Show Recently Issued Certificates list before search (0=hidden for privacy)"),
+    ("show_cert_how_to", "1", "boolean", "Show How to Download card on public Certificate page"),
     ("maintenance_mode", "0", "boolean", "Enable maintenance screen for public visitors (1=on, 0=off)"),
     ("maintenance_heading", "We'll Be Right Back!", "text", "Heading shown on the public maintenance page"),
     (

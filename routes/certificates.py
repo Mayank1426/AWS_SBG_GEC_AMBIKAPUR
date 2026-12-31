@@ -5,7 +5,7 @@ from pathlib import Path
 from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, send_from_directory, url_for
 
 from db import execute_db, query_all, query_one
-from routes.helpers import clean_form_text, normalize_static_path, static_asset_exists
+from routes.helpers import clean_form_text, get_site_settings, normalize_static_path, static_asset_exists
 from services.certificate_generator import CATEGORY_LABELS, SUPPORTED_CATEGORIES
 from services.storage import fetch_bytes, is_supabase_path
 
@@ -112,23 +112,30 @@ def portal():
             "SELECT COALESCE(SUM(download_count), 0) AS total FROM certificates WHERE status = 'issued'"
         )["total"],
     }
-    recent_rows = query_all(
-        """
-        SELECT c.certificate_id, c.recipient_name, c.certificate_type, c.title,
-               c.issue_date, c.status, c.pdf_path, e.title AS event_title,
-               COALESCE(NULLIF(c.member_code_ref, ''), m.member_code, '') AS display_member_code
-        FROM certificates c
-        LEFT JOIN events e ON e.id = c.event_id
-        LEFT JOIN members m ON m.id = c.member_id
-        WHERE c.status = 'issued'
-        ORDER BY c.issue_date DESC, c.id DESC
-        LIMIT 8
-        """
+    site_cfg = get_site_settings()
+    show_recent = site_cfg.get("show_recent_certificates", "0") == "1"
+    recent_rows = (
+        query_all(
+            """
+            SELECT c.certificate_id, c.recipient_name, c.certificate_type, c.title,
+                   c.issue_date, c.status, c.pdf_path, e.title AS event_title,
+                   COALESCE(NULLIF(c.member_code_ref, ''), m.member_code, '') AS display_member_code
+            FROM certificates c
+            LEFT JOIN events e ON e.id = c.event_id
+            LEFT JOIN members m ON m.id = c.member_id
+            WHERE c.status = 'issued'
+            ORDER BY c.issue_date DESC, c.id DESC
+            LIMIT 8
+            """
+        )
+        if show_recent
+        else []
     )
     return render_template(
         "pages/certificates.html",
         stats=stats,
         recent_certificates=_mark_download_ready(recent_rows),
+        show_recent_certificates=show_recent,
         search_q=search_q,
         search_results=search_results,
         categories=SUPPORTED_CATEGORIES,

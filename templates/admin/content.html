@@ -166,6 +166,30 @@
   </section>
 
   <section class="card">
+    <div class="card-head"><h2>Certificate Page Container Visibility</h2></div>
+    <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:12px;">
+      Choose which cards and stats appear on the public <code>/certificates/</code> page. Keeping <strong>Recently Issued Certificates</strong> unchecked ensures visitors only see certificates after entering their Name, Email, Member ID, or Certificate ID.
+    </p>
+    <div class="toggle-grid">
+      {% set cert_sections = [
+        ('show_cert_stats_section', 'Statistics Strip (Whole Row)', '1'),
+        ('show_cert_issued_stat', 'Issued Certificates Count Card', '1'),
+        ('show_cert_founding_stat', 'Founding Certificates Count Card', '1'),
+        ('show_cert_events_stat', 'Event Certificates Count Card', '1'),
+        ('show_cert_downloads_stat', 'Total Downloads Count Card', '0'),
+        ('show_recent_certificates', 'Recently Issued Certificates List (Before Search)', '0'),
+        ('show_cert_how_to', 'How to Download Instructions Card', '1'),
+      ] %}
+      {% for key, label, default_val in cert_sections %}
+        <label class="toggle-item">
+          <input type="checkbox" name="{{ key }}" value="1"{% if settings.get(key, default_val) == '1' %} checked{% endif %}>
+          <span>{{ label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
     <div class="card-head"><h2>Footer, Contact &amp; Social Links</h2></div>
     <div class="form-grid">
       <div class="form-group">
