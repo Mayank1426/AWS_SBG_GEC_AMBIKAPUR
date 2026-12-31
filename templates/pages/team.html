@@ -4,6 +4,56 @@
 
 {% block title %}Our Team – {{ site.site_name }} {{ site.college_name }}{% endblock %}
 
+{% block extra_head %}
+<style>
+  @keyframes teamRingSpin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  .team-avatar-ring {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    border-radius: 50%;
+    --ring-color: #7c3aed;
+    --ring-dur: 14s;
+    --ring-dir: normal;
+  }
+
+  .team-avatar-ring::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 3px dashed var(--ring-color);
+    pointer-events: none;
+    animation: teamRingSpin var(--ring-dur) linear infinite var(--ring-dir);
+    transition: border-width 0.2s ease, filter 0.2s ease;
+  }
+
+  .team-card:hover .team-avatar-ring::before {
+    border-width: 3.5px;
+    filter: brightness(1.12);
+    animation-duration: 5s;
+  }
+
+  .team-avatar-ring .team-avatar {
+    position: relative;
+    z-index: 1;
+    border: 2.5px solid var(--bg-surface, #fff);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .team-avatar-ring::before {
+      animation: none;
+    }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 {{ page_hero(
   'Leadership & Coordinators',
@@ -14,6 +64,13 @@
 
 <div class="container">
   {% if total_team > 0 %}
+    {% set ring_colors = [
+      '#7c3aed', '#ff9900', '#2563eb', '#ec4899',
+      '#10b981', '#06b6d4', '#f43f5e', '#8b5cf6',
+      '#eab308', '#14b8a6', '#4f46e5', '#f97316'
+    ] %}
+    {% set ring_durs = ['11s', '13s', '15s', '12s', '14s', '16s'] %}
+    {% set ns = namespace(idx=0) %}
     {% set section_labels = [
       ('faculty', 'Faculty Coordinators'),
       ('core', 'Core Leadership Team'),
@@ -29,9 +86,21 @@
           </div>
           <div class="grid-4">
             {% for member in group %}
+              {% if ns.idx < ring_colors | length %}
+                {% set r_color = ring_colors[ns.idx] %}
+              {% else %}
+                {% set hue = ((ns.idx * 137.508) % 360) | round(0) | int %}
+                {% set r_color = 'hsl(' ~ hue ~ ', 78%, 52%)' %}
+              {% endif %}
+              {% set r_dur = ring_durs[ns.idx % (ring_durs | length)] %}
+              {% set r_dir = 'normal' if (ns.idx % 2 == 0) else 'reverse' %}
+              {% set ns.idx = ns.idx + 1 %}
               <article class="card card-interactive team-card">
-                <div class="team-avatar">
-                  {{ image_slot(member.photo_path, member.full_name, member.full_name[:2] | upper, 'user', 'ratio-1x1') }}
+                <div class="team-avatar-ring"
+                     style="--ring-color: {{ r_color }}; --ring-dur: {{ r_dur }}; --ring-dir: {{ r_dir }};">
+                  <div class="team-avatar">
+                    {{ image_slot(member.photo_path, member.full_name, member.full_name[:2] | upper, 'user', 'ratio-1x1') }}
+                  </div>
                 </div>
                 <div>
                   <h3>{{ member.full_name }}</h3>
