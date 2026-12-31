@@ -9,12 +9,28 @@ from routes.helpers import (
     generate_application_code,
     get_site_settings,
     is_valid_email,
+    is_valid_phone,
     normalize_email,
 )
 
 membership_bp = Blueprint("membership", __name__)
 
 DEFAULT_COLLEGE_NAME = "Government Engineering College Ambikapur, Chhattisgarh"
+YEAR_OPTIONS = ("1st Year", "2nd Year", "3rd Year", "4th Year", "Other")
+COURSE_SUGGESTIONS = (
+    "B.Tech – Computer Science & Engineering (CSE)",
+    "B.Tech – Electronics & Telecommunication (ETC)",
+    "B.Tech – Electrical Engineering (EE)",
+    "B.Tech – Mechanical Engineering (ME)",
+    "B.Tech – Civil Engineering (CE)",
+    "B.Tech – Mining Engineering",
+    "M.Tech",
+    "BCA",
+    "MCA",
+    "B.Sc (Computer Science / IT)",
+    "M.Sc (Computer Science / IT)",
+    "Diploma",
+)
 
 
 @membership_bp.route("/join", methods=("GET", "POST"))
@@ -24,6 +40,9 @@ def join():
     form_data = {
         "full_name": "",
         "email": "",
+        "phone": "",
+        "year_of_study": "",
+        "course": "",
         "college_option": "gec_ambikapur",
         "other_college_name": "",
         "confirmation": "",
@@ -36,6 +55,9 @@ def join():
 
         full_name = " ".join(clean_form_text(request.form, "full_name", 120).split())
         email = normalize_email(clean_form_text(request.form, "email", 180))
+        phone = clean_form_text(request.form, "phone", 25)
+        year_of_study = clean_form_text(request.form, "year_of_study", 30)
+        course = " ".join(clean_form_text(request.form, "course", 120).split())
         college_option = clean_form_text(request.form, "college_option", 30).lower()
         other_college_name = " ".join(clean_form_text(request.form, "other_college_name", 200).split())
         confirmation = request.form.get("confirmation") == "1"
@@ -43,6 +65,9 @@ def join():
         form_data = {
             "full_name": full_name,
             "email": email,
+            "phone": phone,
+            "year_of_study": year_of_study if year_of_study in YEAR_OPTIONS else "",
+            "course": course,
             "college_option": college_option if college_option in ("gec_ambikapur", "other") else "",
             "other_college_name": other_college_name,
             "confirmation": "1" if confirmation else "",
@@ -53,6 +78,12 @@ def join():
             errors.append("Please enter your full name.")
         if not is_valid_email(email):
             errors.append("Please enter a valid email address.")
+        if not is_valid_phone(phone):
+            errors.append("Please enter a valid WhatsApp number (10 to 15 digits).")
+        if year_of_study not in YEAR_OPTIONS:
+            errors.append("Please select your college year.")
+        if len(course) < 2:
+            errors.append("Please enter or select your course.")
 
         college_name = ""
         if college_option == "gec_ambikapur":
@@ -121,11 +152,11 @@ def join():
                     (full_name, email, personal_email, phone, student_id, college_name,
                      branch, year_of_study, aws_experience, skills, motivation,
                      linkedin_url, github_url, status)
-                VALUES (?, ?, '', '', '', ?, 'Not Specified', 'Not Specified',
+                VALUES (?, ?, '', ?, '', ?, ?, ?,
                         'beginner', '', 'Applied as Founding Member (confirmed accurate details).',
                         '', '', 'pending')
                 """,
-                (full_name, email, college_name),
+                (full_name, email, phone, college_name, course, year_of_study),
             )
             app_id = cur.lastrowid
             app_code = generate_application_code(app_id)
@@ -138,7 +169,7 @@ def join():
             log_activity(
                 "application_submitted",
                 "applications",
-                f"New Founding Member application {app_code} submitted by {full_name} ({college_name}).",
+                f"New Founding Member application {app_code} submitted by {full_name} ({course}, {year_of_study}, {college_name}).",
                 admin=None,
             )
             flash(
@@ -153,6 +184,8 @@ def join():
         "pages/join.html",
         applications_open=applications_open,
         default_college_name=DEFAULT_COLLEGE_NAME,
+        year_options=YEAR_OPTIONS,
+        course_suggestions=COURSE_SUGGESTIONS,
         form_data=form_data,
         submitted=submitted,
         submitted_ref=submitted_ref,
