@@ -49,11 +49,12 @@ def _storage_bucket() -> str:
 
 
 def _service_headers(content_type: str | None = None, upsert: bool = False) -> dict[str, str]:
+    """Build auth headers supporting both legacy service_role JWTs and new sb_secret_ keys."""
     key = (current_app.config.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
-    headers = {
-        "Authorization": f"Bearer {key}",
-        "apikey": key,
-    }
+    headers = {"apikey": key}
+    # Legacy service_role JWTs (eyJ...) require Bearer auth; new sb_secret_ keys use apikey only.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
     if content_type:
         headers["Content-Type"] = content_type
     if upsert:
