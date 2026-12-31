@@ -289,38 +289,67 @@
     const wrap = document.querySelector("[data-theme-switcher]");
     if (!wrap) return;
     const nameLabel = wrap.querySelector("[data-theme-name-label]");
+    const modeBtn = wrap.querySelector("[data-color-mode-toggle]");
+    const modeIcon = wrap.querySelector("[data-mode-icon]");
+    const modeLabel = wrap.querySelector("[data-mode-label]");
     const swatches = Array.from(wrap.querySelectorAll("[data-theme-choice]"));
     const STORAGE_KEY = "sbg_bg_theme";
+    const MODE_KEY = "sbg_color_mode";
     const ALLOWED = new Set(["lavender", "white", "cream", "mint", "sky"]);
 
-    const applyTheme = (key) => {
-      const safe = ALLOWED.has(key) ? key : "lavender";
-      document.documentElement.setAttribute("data-bg-theme", safe);
+    let currentTheme = "lavender";
+    let currentMode = "light";
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      if (raw && ALLOWED.has(raw)) currentTheme = raw;
+      const rawMode = sessionStorage.getItem(MODE_KEY);
+      if (rawMode === "dark" || rawMode === "light") currentMode = rawMode;
+    } catch {}
+
+    const renderState = () => {
+      document.documentElement.setAttribute("data-bg-theme", currentTheme);
+      document.documentElement.setAttribute("data-color-mode", currentMode);
+      const isDark = currentMode === "dark";
+
       swatches.forEach((btn) => {
-        const active = btn.getAttribute("data-theme-choice") === safe;
+        const active = !isDark && btn.getAttribute("data-theme-choice") === currentTheme;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-checked", String(active));
-        if (active && nameLabel) {
+        if (!isDark && active && nameLabel) {
           nameLabel.textContent = btn.getAttribute("data-theme-name") || "Soft Lavender";
         }
       });
+      if (isDark && nameLabel) nameLabel.textContent = "Dark Mode";
+
+      if (modeBtn) {
+        modeBtn.classList.toggle("is-dark", isDark);
+        modeBtn.setAttribute("aria-pressed", String(isDark));
+      }
+      if (modeIcon) modeIcon.innerHTML = isDark ? "&#9728;" : "&#9790;";
+      if (modeLabel) modeLabel.textContent = isDark ? "Light Mode" : "Dark Mode";
     };
 
-    let saved = "lavender";
-    try {
-      const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (raw && ALLOWED.has(raw)) saved = raw;
-    } catch {}
-    applyTheme(saved);
+    renderState();
 
     swatches.forEach((btn) => {
       btn.addEventListener("click", () => {
         const choice = btn.getAttribute("data-theme-choice") || "lavender";
-        applyTheme(choice);
+        currentTheme = ALLOWED.has(choice) ? choice : "lavender";
+        currentMode = "light";
+        renderState();
         try {
-          sessionStorage.setItem(STORAGE_KEY, choice);
+          sessionStorage.setItem(STORAGE_KEY, currentTheme);
+          sessionStorage.setItem(MODE_KEY, currentMode);
         } catch {}
       });
+    });
+
+    modeBtn?.addEventListener("click", () => {
+      currentMode = currentMode === "dark" ? "light" : "dark";
+      renderState();
+      try {
+        sessionStorage.setItem(MODE_KEY, currentMode);
+      } catch {}
     });
   };
 

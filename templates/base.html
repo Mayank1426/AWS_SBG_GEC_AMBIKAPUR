@@ -21,6 +21,10 @@
       if (_t && /^(lavender|white|cream|mint|sky)$/.test(_t)) {
         document.documentElement.setAttribute("data-bg-theme", _t);
       }
+      var _m = sessionStorage.getItem("sbg_color_mode");
+      if (_m === "dark" || _m === "light") {
+        document.documentElement.setAttribute("data-color-mode", _m);
+      }
     } catch (e) {}
   </script>
   {% block extra_head %}{% endblock %}
