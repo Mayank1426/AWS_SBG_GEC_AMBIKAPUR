@@ -27,7 +27,7 @@
 
   {% include 'components/footer.html' %}
 
-  {% if site.get('popup_enabled', '0') == '1' and site.get('popup_target', 'website') in ('website', 'both') and not request.path.startswith('/admin') %}
+  {% if show_website_popup %}
     {% include 'components/popup.html' %}
   {% endif %}
 

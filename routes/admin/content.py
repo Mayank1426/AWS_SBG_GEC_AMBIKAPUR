@@ -8,7 +8,9 @@ from db import query_all
 from routes.admin import admin_bp
 from routes.admin.common import get_media_choices, log_activity, save_uploaded_file, upsert_settings
 from routes.admin.media import MEDIA_CATEGORIES
-from routes.helpers import clean_form_text, get_site_settings, is_valid_email, is_valid_url
+from routes.helpers import POPUP_PAGE_CHOICES, clean_form_text, get_site_settings, is_valid_email, is_valid_url
+
+VALID_POPUP_PAGE_KEYS = {k for k, _ in POPUP_PAGE_CHOICES}
 from security import permission_required
 
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -140,6 +142,13 @@ def settings_page():
         if popup_target not in VALID_POPUP_TARGETS:
             popup_target = "website"
 
+        if request.form.get("popup_all_pages") == "1":
+            popup_pages_val = "all"
+        else:
+            picked_pages = [p for p in request.form.getlist("popup_pages") if p in VALID_POPUP_PAGE_KEYS]
+            # Preserve deterministic order and avoid empty silently becoming 'all'
+            popup_pages_val = ",".join(dict.fromkeys(picked_pages)) if picked_pages else "none"
+
         updates = {
             "site_name": clean_form_text(request.form, "site_name", 120),
             "hero_tagline": clean_form_text(request.form, "hero_tagline", 400),
@@ -167,6 +176,7 @@ def settings_page():
             # Announcement / Promotional Popup
             "popup_enabled": "1" if request.form.get("popup_enabled") == "1" else "0",
             "popup_target": popup_target,
+            "popup_pages": popup_pages_val,
             "popup_title": clean_form_text(request.form, "popup_title", 180),
             "popup_description": clean_form_text(request.form, "popup_description", 1000),
             "popup_image_path": clean_form_text(request.form, "popup_image_path", 300),
@@ -235,10 +245,20 @@ def settings_page():
             flash("Settings saved! Changes take effect immediately.", "success")
             return redirect(url_for("admin.settings_page"))
 
+    raw_pages = (current_cfg.get("popup_pages") or "all").strip().lower()
+    popup_all_pages = raw_pages == "all"
+    popup_selected_pages = (
+        set(VALID_POPUP_PAGE_KEYS)
+        if popup_all_pages
+        else ({p.strip() for p in raw_pages.split(",") if p.strip()} if raw_pages != "none" else set())
+    )
     return render_template(
         "admin/settings.html",
         settings=current_cfg,
         media_items=get_media_choices(),
+        popup_page_choices=POPUP_PAGE_CHOICES,
+        popup_all_pages=popup_all_pages,
+        popup_selected_pages=popup_selected_pages,
     )
 
 

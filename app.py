@@ -18,6 +18,7 @@ from routes.helpers import (
     get_site_settings,
     is_valid_email,
     normalize_static_path,
+    should_display_popup,
     static_asset_exists,
 )
 from services.storage import storage_health_status
@@ -238,12 +239,14 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     # Global template context (single source of truth for branding, CSRF & current admin)
     @app.context_processor
     def inject_globals():
+        site_cfg = get_site_settings()
         return {
-            "site": get_site_settings(),
+            "site": site_cfg,
             "current_year": datetime.now().year,
             "csrf_token": generate_csrf_token,
             "current_admin": g.get("current_admin"),
             "has_permission": has_permission,
+            "show_website_popup": should_display_popup(site_cfg, request.endpoint, request.path),
         }
 
     # Clean error pages reusing base template

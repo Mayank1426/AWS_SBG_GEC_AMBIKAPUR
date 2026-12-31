@@ -31,6 +31,63 @@ EXPERIENCE_CHOICES = (
     ("advanced", "Advanced — Built or deployed cloud projects"),
 )
 
+# Single source of truth for per-page announcement popup targeting.
+POPUP_PAGE_CHOICES = (
+    ("home", "Homepage (/)"),
+    ("about", "About SBG (/about)"),
+    ("events", "Events (/events)"),
+    ("certificates", "Certificates (/certificates)"),
+    ("announcements", "Announcements (/announcements)"),
+    ("media", "Media Gallery (/media)"),
+    ("resources", "Learning Resources (/resources)"),
+    ("team", "Our Team (/team)"),
+    ("leaderboard", "Leaderboard (/leaderboard)"),
+    ("contact", "Contact (/contact)"),
+    ("join", "Join as Founding Member (/join)"),
+)
+
+_ENDPOINT_TO_POPUP_PAGE = {
+    "main.home": "home",
+    "main.about": "about",
+    "main.contact": "contact",
+    "community.announcements": "announcements",
+    "community.media_gallery": "media",
+    "community.resources": "resources",
+    "community.team": "team",
+    "community.leaderboard": "leaderboard",
+    "membership.join": "join",
+}
+
+
+def endpoint_to_popup_page(endpoint: str | None) -> str:
+    if not endpoint:
+        return ""
+    if endpoint in _ENDPOINT_TO_POPUP_PAGE:
+        return _ENDPOINT_TO_POPUP_PAGE[endpoint]
+    if endpoint.startswith("events."):
+        return "events"
+    if endpoint.startswith("certificates."):
+        return "certificates"
+    return ""
+
+
+def should_display_popup(site_cfg: dict, endpoint: str | None, path: str = "") -> bool:
+    """Return True when the announcement popup is enabled for the current public page."""
+    if not site_cfg or site_cfg.get("popup_enabled", "0") != "1":
+        return False
+    if path.startswith("/admin"):
+        return False
+    if site_cfg.get("popup_target", "website") not in ("website", "both"):
+        return False
+    raw_pages = (site_cfg.get("popup_pages") or "all").strip().lower()
+    if raw_pages == "all":
+        return True
+    if raw_pages == "none" or not raw_pages:
+        return False
+    allowed = {p.strip() for p in raw_pages.split(",") if p.strip()}
+    page_key = endpoint_to_popup_page(endpoint)
+    return bool(page_key and page_key in allowed)
+
 
 def get_site_settings() -> dict[str, str]:
     """Load all website_settings rows as a flat key -> value dict."""

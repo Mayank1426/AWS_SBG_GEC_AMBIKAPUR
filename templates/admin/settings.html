@@ -189,6 +189,26 @@
         </select>
       </div>
 
+      <div class="form-group full" id="popupPagesGroup">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+          <label class="form-label" style="margin:0;">Which Pages Should Show This Popup?</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;font-weight:700;cursor:pointer;color:var(--purple-600);">
+            <input type="checkbox" id="popupAllPages" name="popup_all_pages" value="1"{% if popup_all_pages %} checked{% endif %}>
+            <span>All Public Pages</span>
+          </label>
+        </div>
+        <div class="toggle-grid" style="grid-template-columns:repeat(auto-fill, minmax(210px, 1fr));">
+          {% for key, label in popup_page_choices %}
+            <label class="toggle-item" style="padding:8px 11px;font-size:0.82rem;">
+              <input type="checkbox" name="popup_pages" value="{{ key }}" data-popup-page-cb
+                     {% if key in popup_selected_pages %} checked{% endif %}>
+              <span>{{ label }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <span class="form-hint">Uncheck "All Public Pages" and pick specific pages (e.g. Certificates, Learning Resources, Contact).</span>
+      </div>
+
       <div class="form-group full">
         <label class="form-label" for="popup_title">Popup Title</label>
         <input id="popup_title" name="popup_title" class="form-control"
@@ -255,4 +275,32 @@
     <a href="{{ url_for('admin.popup_preview') }}" target="_blank" rel="noopener" class="btn btn-outline">{{ icon('eye') }} Preview Announcement Popup</a>
   </div>
 </form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(() => {
+  const allCb = document.getElementById("popupAllPages");
+  const pageCbs = Array.from(document.querySelectorAll("[data-popup-page-cb]"));
+  const targetSel = document.getElementById("popup_target");
+  const pagesGroup = document.getElementById("popupPagesGroup");
+  if (!allCb || !pageCbs.length) return;
+
+  const syncVisibility = () => {
+    if (pagesGroup && targetSel) {
+      pagesGroup.style.display = targetSel.value === "maintenance" ? "none" : "";
+    }
+  };
+  allCb.addEventListener("change", () => {
+    pageCbs.forEach((cb) => { cb.checked = allCb.checked; });
+  });
+  pageCbs.forEach((cb) => {
+    cb.addEventListener("change", () => {
+      allCb.checked = pageCbs.every((x) => x.checked);
+    });
+  });
+  targetSel?.addEventListener("change", syncVisibility);
+  syncVisibility();
+})();
+</script>
 {% endblock %}

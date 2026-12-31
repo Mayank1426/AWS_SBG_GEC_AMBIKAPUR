@@ -125,6 +125,7 @@ DEFAULT_SETTINGS = (
     ("maintenance_button_url", "", "url", "External URL for maintenance page button"),
     ("popup_enabled", "0", "boolean", "Enable announcement/promotional popup modal"),
     ("popup_target", "website", "text", "Where popup appears: website, maintenance, or both"),
+    ("popup_pages", "all", "text", "Comma-separated public page keys where popup appears (or 'all' / 'none')"),
     ("popup_title", "", "text", "Announcement popup title"),
     ("popup_description", "", "textarea", "Announcement popup description"),
     ("popup_image_path", "", "path", "Optional image displayed inside the announcement popup"),
