@@ -285,6 +285,64 @@
     });
   };
 
+  const initThemeSwitcher = () => {
+    const wrap = document.querySelector("[data-theme-switcher]");
+    if (!wrap) return;
+    const toggle = wrap.querySelector("[data-theme-toggle]");
+    const dot = wrap.querySelector("[data-theme-dot]");
+    const swatches = Array.from(wrap.querySelectorAll("[data-theme-choice]"));
+    const STORAGE_KEY = "sbg_bg_theme";
+    const ALLOWED = new Set(["lavender", "white", "cream", "mint", "sky"]);
+
+    const applyTheme = (key) => {
+      const safe = ALLOWED.has(key) ? key : "lavender";
+      document.documentElement.setAttribute("data-bg-theme", safe);
+      swatches.forEach((btn) => {
+        const active = btn.getAttribute("data-theme-choice") === safe;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-checked", String(active));
+        if (active && dot) {
+          dot.style.background = btn.getAttribute("data-dot-color") || "#ede9fe";
+        }
+      });
+    };
+
+    let saved = "lavender";
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      if (raw && ALLOWED.has(raw)) saved = raw;
+    } catch {}
+    applyTheme(saved);
+
+    const close = () => {
+      wrap.classList.remove("is-open");
+      if (toggle) toggle.setAttribute("aria-expanded", "false");
+    };
+
+    toggle?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = wrap.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+
+    swatches.forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const choice = btn.getAttribute("data-theme-choice") || "lavender";
+        applyTheme(choice);
+        try {
+          sessionStorage.setItem(STORAGE_KEY, choice);
+        } catch {}
+        close();
+      });
+    });
+
+    document.addEventListener("click", close);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") close();
+    });
+  };
+
   document.addEventListener("DOMContentLoaded", () => {
     initNavbar();
     initDropdowns();
@@ -295,5 +353,6 @@
     initPasswordToggle();
     initHeroSlider();
     initAnnouncementPopup();
+    initThemeSwitcher();
   });
 })();

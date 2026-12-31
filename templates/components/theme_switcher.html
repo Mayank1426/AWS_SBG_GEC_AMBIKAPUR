@@ -1,0 +1,191 @@
+{# Compact floating 5-color background switcher (session-only via sessionStorage) #}
+<style>
+  html[data-bg-theme="lavender"] body {
+    --bg-page: #f5f4fc;
+    background:
+      radial-gradient(circle at 12% 0%, rgba(124, 58, 237, 0.08), transparent 34%),
+      radial-gradient(circle at 90% 8%, rgba(56, 189, 248, 0.07), transparent 30%),
+      #f5f4fc;
+  }
+  html[data-bg-theme="white"] body {
+    --bg-page: #fbfcff;
+    background:
+      radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.05), transparent 32%),
+      #fbfcff;
+  }
+  html[data-bg-theme="cream"] body {
+    --bg-page: #fbf6ec;
+    background:
+      radial-gradient(circle at 14% 0%, rgba(255, 153, 0, 0.09), transparent 36%),
+      radial-gradient(circle at 88% 10%, rgba(251, 191, 36, 0.08), transparent 32%),
+      #fbf6ec;
+  }
+  html[data-bg-theme="mint"] body {
+    --bg-page: #eef9f4;
+    background:
+      radial-gradient(circle at 12% 0%, rgba(16, 185, 129, 0.09), transparent 36%),
+      radial-gradient(circle at 88% 10%, rgba(45, 212, 191, 0.08), transparent 32%),
+      #eef9f4;
+  }
+  html[data-bg-theme="sky"] body {
+    --bg-page: #edf4ff;
+    background:
+      radial-gradient(circle at 12% 0%, rgba(37, 99, 235, 0.09), transparent 36%),
+      radial-gradient(circle at 90% 10%, rgba(56, 189, 248, 0.1), transparent 34%),
+      #edf4ff;
+  }
+
+  .theme-switcher {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 220;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .theme-switcher-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    color: var(--navy-900);
+    font-size: 0.78rem;
+    font-weight: 700;
+    box-shadow: 0 8px 24px rgba(22, 27, 64, 0.14);
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+
+  .theme-switcher-btn:hover {
+    transform: translateY(-2px);
+    border-color: var(--purple-500);
+    box-shadow: 0 12px 28px rgba(22, 27, 64, 0.18);
+  }
+
+  .theme-btn-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(20, 25, 60, 0.22);
+    background: #f5f4fc;
+    flex-shrink: 0;
+  }
+
+  .theme-switcher-menu {
+    display: none;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 16px 40px rgba(22, 27, 64, 0.18);
+    padding: 10px 12px;
+    min-width: 185px;
+  }
+
+  .theme-switcher.is-open .theme-switcher-menu {
+    display: block;
+  }
+
+  .theme-menu-label {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  .theme-swatch-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .theme-swatch {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 9px;
+    border: 1.5px solid transparent;
+    background: transparent;
+    color: var(--navy-900);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .theme-swatch:hover {
+    background: var(--bg-lavender-soft);
+  }
+
+  .theme-swatch.is-active {
+    background: var(--bg-lavender);
+    border-color: var(--purple-500);
+    color: var(--purple-700);
+    font-weight: 700;
+  }
+
+  .swatch-circle {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(20, 25, 60, 0.22);
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 600px) {
+    .theme-switcher {
+      right: 12px;
+      bottom: 12px;
+    }
+    .theme-switcher-btn span.theme-btn-text {
+      display: none;
+    }
+    .theme-switcher-btn {
+      padding: 10px;
+    }
+  }
+</style>
+
+<div class="theme-switcher" data-theme-switcher>
+  <div class="theme-switcher-menu" role="menu" aria-label="Choose page background color">
+    <span class="theme-menu-label">Background Color</span>
+    <div class="theme-swatch-list">
+      <button type="button" class="theme-swatch is-active" role="menuitemradio" aria-checked="true" data-theme-choice="lavender" data-dot-color="#ede9fe">
+        <span class="swatch-circle" style="background:linear-gradient(135deg,#f5f4fc,#e4dcfb);"></span>
+        <span>Soft Lavender</span>
+      </button>
+      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="white" data-dot-color="#ffffff">
+        <span class="swatch-circle" style="background:linear-gradient(135deg,#ffffff,#f1f5f9);"></span>
+        <span>Pure White</span>
+      </button>
+      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="cream" data-dot-color="#fde68a">
+        <span class="swatch-circle" style="background:linear-gradient(135deg,#fbf6ec,#f6e2be);"></span>
+        <span>Warm Cream</span>
+      </button>
+      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="mint" data-dot-color="#a7f3d0">
+        <span class="swatch-circle" style="background:linear-gradient(135deg,#eef9f4,#c8efe0);"></span>
+        <span>Mint Breeze</span>
+      </button>
+      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="sky" data-dot-color="#bae6fd">
+        <span class="swatch-circle" style="background:linear-gradient(135deg,#edf4ff,#c9dfff);"></span>
+        <span>Sky Mist</span>
+      </button>
+    </div>
+  </div>
+  <button type="button" class="theme-switcher-btn" data-theme-toggle aria-expanded="false" aria-label="Change background color" title="Change background color">
+    <span class="theme-btn-dot" data-theme-dot></span>
+    <span class="theme-btn-text">Theme</span>
+  </button>
+</div>

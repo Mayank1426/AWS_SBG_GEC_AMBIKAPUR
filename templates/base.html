@@ -15,6 +15,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
+  <script>
+    try {
+      var _t = sessionStorage.getItem("sbg_bg_theme");
+      if (_t && /^(lavender|white|cream|mint|sky)$/.test(_t)) {
+        document.documentElement.setAttribute("data-bg-theme", _t);
+      }
+    } catch (e) {}
+  </script>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -30,6 +38,8 @@
   {% if show_website_popup %}
     {% include 'components/popup.html' %}
   {% endif %}
+
+  {% include 'components/theme_switcher.html' %}
 
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}
