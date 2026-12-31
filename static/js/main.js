@@ -288,8 +288,7 @@
   const initThemeSwitcher = () => {
     const wrap = document.querySelector("[data-theme-switcher]");
     if (!wrap) return;
-    const toggle = wrap.querySelector("[data-theme-toggle]");
-    const dot = wrap.querySelector("[data-theme-dot]");
+    const nameLabel = wrap.querySelector("[data-theme-name-label]");
     const swatches = Array.from(wrap.querySelectorAll("[data-theme-choice]"));
     const STORAGE_KEY = "sbg_bg_theme";
     const ALLOWED = new Set(["lavender", "white", "cream", "mint", "sky"]);
@@ -301,8 +300,8 @@
         const active = btn.getAttribute("data-theme-choice") === safe;
         btn.classList.toggle("is-active", active);
         btn.setAttribute("aria-checked", String(active));
-        if (active && dot) {
-          dot.style.background = btn.getAttribute("data-dot-color") || "#ede9fe";
+        if (active && nameLabel) {
+          nameLabel.textContent = btn.getAttribute("data-theme-name") || "Soft Lavender";
         }
       });
     };
@@ -314,32 +313,14 @@
     } catch {}
     applyTheme(saved);
 
-    const close = () => {
-      wrap.classList.remove("is-open");
-      if (toggle) toggle.setAttribute("aria-expanded", "false");
-    };
-
-    toggle?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const open = wrap.classList.toggle("is-open");
-      toggle.setAttribute("aria-expanded", String(open));
-    });
-
     swatches.forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
+      btn.addEventListener("click", () => {
         const choice = btn.getAttribute("data-theme-choice") || "lavender";
         applyTheme(choice);
         try {
           sessionStorage.setItem(STORAGE_KEY, choice);
         } catch {}
-        close();
       });
-    });
-
-    document.addEventListener("click", close);
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") close();
     });
   };
 

@@ -1,4 +1,4 @@
-{# Compact floating 5-color background switcher (session-only via sessionStorage) #}
+{# Eye-catching slim top 5-color background theme bar (session-only via sessionStorage) #}
 <style>
   html[data-bg-theme="lavender"] body {
     --bg-page: #f5f4fc;
@@ -35,157 +35,103 @@
       #edf4ff;
   }
 
-  .theme-switcher {
-    position: fixed;
-    right: 18px;
-    bottom: 18px;
-    z-index: 220;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
+  .theme-top-bar {
+    background: linear-gradient(90deg, #161b40 0%, #2b1d66 55%, #161b40 100%);
+    color: rgba(255, 255, 255, 0.92);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   }
 
-  .theme-switcher-btn {
+  .theme-top-inner {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    min-height: 34px;
+    padding: 4px 16px;
+    flex-wrap: wrap;
+  }
+
+  .theme-top-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: rgba(235, 232, 255, 0.92);
+    white-space: nowrap;
+  }
+
+  .theme-top-swatches {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 9px 13px;
-    border-radius: 999px;
-    border: 1px solid var(--border-strong);
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(10px);
-    color: var(--navy-900);
-    font-size: 0.78rem;
-    font-weight: 700;
-    box-shadow: 0 8px 24px rgba(22, 27, 64, 0.14);
-    cursor: pointer;
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
   }
 
-  .theme-switcher-btn:hover {
-    transform: translateY(-2px);
-    border-color: var(--purple-500);
-    box-shadow: 0 12px 28px rgba(22, 27, 64, 0.18);
-  }
-
-  .theme-btn-dot {
-    width: 14px;
-    height: 14px;
+  .theme-dot-btn {
+    width: 20px;
+    height: 20px;
+    padding: 0;
     border-radius: 50%;
-    border: 1.5px solid rgba(20, 25, 60, 0.22);
-    background: #f5f4fc;
-    flex-shrink: 0;
-  }
-
-  .theme-switcher-menu {
-    display: none;
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    box-shadow: 0 16px 40px rgba(22, 27, 64, 0.18);
-    padding: 10px 12px;
-    min-width: 185px;
-  }
-
-  .theme-switcher.is-open .theme-switcher-menu {
-    display: block;
-  }
-
-  .theme-menu-label {
-    display: block;
-    font-size: 0.68rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    margin-bottom: 8px;
-  }
-
-  .theme-swatch-list {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .theme-swatch {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    width: 100%;
-    padding: 6px 8px;
-    border-radius: 9px;
-    border: 1.5px solid transparent;
-    background: transparent;
-    color: var(--navy-900);
-    font-size: 0.8rem;
-    font-weight: 600;
+    border: 2px solid rgba(255, 255, 255, 0.65);
     cursor: pointer;
-    text-align: left;
-    transition: background 0.15s ease, border-color 0.15s ease;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
   }
 
-  .theme-swatch:hover {
-    background: var(--bg-lavender-soft);
+  .theme-dot-btn:hover {
+    transform: scale(1.18);
+    border-color: #fff;
   }
 
-  .theme-swatch.is-active {
-    background: var(--bg-lavender);
-    border-color: var(--purple-500);
-    color: var(--purple-700);
+  .theme-dot-btn.is-active {
+    transform: scale(1.22);
+    border-color: #ff9900;
+    box-shadow: 0 0 0 2.5px rgba(255, 153, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.3);
+  }
+
+  .theme-top-current {
+    font-size: 0.7rem;
     font-weight: 700;
-  }
-
-  .swatch-circle {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    border: 1.5px solid rgba(20, 25, 60, 0.22);
-    flex-shrink: 0;
+    color: #fcd34d;
+    min-width: 78px;
+    white-space: nowrap;
   }
 
   @media (max-width: 600px) {
-    .theme-switcher {
-      right: 12px;
-      bottom: 12px;
+    .theme-top-inner {
+      justify-content: center;
+      gap: 8px;
+      padding: 5px 10px;
     }
-    .theme-switcher-btn span.theme-btn-text {
+    .theme-top-current {
       display: none;
-    }
-    .theme-switcher-btn {
-      padding: 10px;
     }
   }
 </style>
 
-<div class="theme-switcher" data-theme-switcher>
-  <div class="theme-switcher-menu" role="menu" aria-label="Choose page background color">
-    <span class="theme-menu-label">Background Color</span>
-    <div class="theme-swatch-list">
-      <button type="button" class="theme-swatch is-active" role="menuitemradio" aria-checked="true" data-theme-choice="lavender" data-dot-color="#ede9fe">
-        <span class="swatch-circle" style="background:linear-gradient(135deg,#f5f4fc,#e4dcfb);"></span>
-        <span>Soft Lavender</span>
-      </button>
-      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="white" data-dot-color="#ffffff">
-        <span class="swatch-circle" style="background:linear-gradient(135deg,#ffffff,#f1f5f9);"></span>
-        <span>Pure White</span>
-      </button>
-      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="cream" data-dot-color="#fde68a">
-        <span class="swatch-circle" style="background:linear-gradient(135deg,#fbf6ec,#f6e2be);"></span>
-        <span>Warm Cream</span>
-      </button>
-      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="mint" data-dot-color="#a7f3d0">
-        <span class="swatch-circle" style="background:linear-gradient(135deg,#eef9f4,#c8efe0);"></span>
-        <span>Mint Breeze</span>
-      </button>
-      <button type="button" class="theme-swatch" role="menuitemradio" aria-checked="false" data-theme-choice="sky" data-dot-color="#bae6fd">
-        <span class="swatch-circle" style="background:linear-gradient(135deg,#edf4ff,#c9dfff);"></span>
-        <span>Sky Mist</span>
-      </button>
+<div class="theme-top-bar" data-theme-switcher aria-label="Page background theme selector">
+  <div class="container theme-top-inner">
+    <span class="theme-top-label">Page Theme:</span>
+    <div class="theme-top-swatches" role="radiogroup" aria-label="Choose page background color">
+      <button type="button" class="theme-dot-btn is-active" role="radio" aria-checked="true"
+              data-theme-choice="lavender" data-theme-name="Soft Lavender"
+              title="Soft Lavender (Default)" aria-label="Soft Lavender"
+              style="background:linear-gradient(135deg,#ede9fe,#c4b5fd);"></button>
+      <button type="button" class="theme-dot-btn" role="radio" aria-checked="false"
+              data-theme-choice="white" data-theme-name="Pure White"
+              title="Pure White" aria-label="Pure White"
+              style="background:linear-gradient(135deg,#ffffff,#e2e8f0);"></button>
+      <button type="button" class="theme-dot-btn" role="radio" aria-checked="false"
+              data-theme-choice="cream" data-theme-name="Warm Cream"
+              title="Warm Cream" aria-label="Warm Cream"
+              style="background:linear-gradient(135deg,#fef3c7,#f59e0b);"></button>
+      <button type="button" class="theme-dot-btn" role="radio" aria-checked="false"
+              data-theme-choice="mint" data-theme-name="Mint Breeze"
+              title="Mint Breeze" aria-label="Mint Breeze"
+              style="background:linear-gradient(135deg,#d1fae5,#34d399);"></button>
+      <button type="button" class="theme-dot-btn" role="radio" aria-checked="false"
+              data-theme-choice="sky" data-theme-name="Sky Mist"
+              title="Sky Mist" aria-label="Sky Mist"
+              style="background:linear-gradient(135deg,#dbeafe,#60a5fa);"></button>
     </div>
+    <span class="theme-top-current" data-theme-name-label>Soft Lavender</span>
   </div>
-  <button type="button" class="theme-switcher-btn" data-theme-toggle aria-expanded="false" aria-label="Change background color" title="Change background color">
-    <span class="theme-btn-dot" data-theme-dot></span>
-    <span class="theme-btn-text">Theme</span>
-  </button>
 </div>
