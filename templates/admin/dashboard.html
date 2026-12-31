@@ -116,20 +116,32 @@
           </dd>
         </div>
         {% if has_permission(current_admin, 'manage_content') %}
-          <form method="post" action="{{ url_for('admin.toggle_public_visitors') }}" style="margin:0;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            {% if site.get('show_total_visitors', '1') == '1' %}
-              <input type="hidden" name="action" value="hide">
-              <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.92);color:#1e1b4b;">
-                {{ icon('eye') }} Hide Publicly
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <form method="post" action="{{ url_for('admin.set_visitor_count') }}" style="display:flex;align-items:center;gap:6px;margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="number" name="visitor_count" min="0" max="999999999" required
+                     value="{{ stats.total_visits }}" aria-label="Set starting total visitor count"
+                     class="form-control"
+                     style="width:120px;height:30px;padding:4px 8px;font-size:0.8rem;background:rgba(255,255,255,0.95);color:#1e1b4b;border-color:rgba(255,255,255,0.4);">
+              <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.95);color:#1e1b4b;white-space:nowrap;">
+                {{ icon('check-circle') }} Set Count
               </button>
-            {% else %}
-              <input type="hidden" name="action" value="show">
-              <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.92);color:#1e1b4b;">
-                {{ icon('eye') }} Show Publicly
-              </button>
-            {% endif %}
-          </form>
+            </form>
+            <form method="post" action="{{ url_for('admin.toggle_public_visitors') }}" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if site.get('show_total_visitors', '1') == '1' %}
+                <input type="hidden" name="action" value="hide">
+                <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.92);color:#1e1b4b;">
+                  {{ icon('eye') }} Hide Publicly
+                </button>
+              {% else %}
+                <input type="hidden" name="action" value="show">
+                <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.92);color:#1e1b4b;">
+                  {{ icon('eye') }} Show Publicly
+                </button>
+              {% endif %}
+            </form>
+          </div>
         {% endif %}
       </div>
     </dl>

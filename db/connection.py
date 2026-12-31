@@ -95,6 +95,7 @@ DEFAULT_SETTINGS = (
     ("site_logo_path", "", "path", "Optional custom logo image uploaded via Media Manager"),
     ("show_stats_section", "1", "boolean", "Show Statistics strip on homepage"),
     ("show_total_visitors", "1", "boolean", "Show Total Visitors counter publicly on homepage & footer (1=public, 0=hidden)"),
+    ("visitor_count_offset", "0", "text", "Offset applied to recorded daily_visits so admins can set a custom starting visitor count"),
     ("show_events_section", "1", "boolean", "Show Upcoming Events section on homepage"),
     ("show_quick_access_section", "1", "boolean", "Show Quick Access tiles on homepage"),
     ("show_announcements_section", "1", "boolean", "Show Latest Announcements section on homepage"),

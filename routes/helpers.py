@@ -114,10 +114,23 @@ def get_unique_founding_cert_count() -> int:
     return int(row["total"]) if row and row["total"] is not None else 0
 
 
-def get_total_visits() -> int:
-    """Return total recorded public website visits across all days."""
+def get_raw_visits() -> int:
+    """Return raw recorded public website visits from daily_visits (without manual offset)."""
     row = query_one("SELECT COALESCE(SUM(visits), 0) AS total FROM daily_visits")
     return int(row["total"]) if row and row["total"] is not None else 0
+
+
+def get_total_visits() -> int:
+    """Return total website visits including any admin-configured manual offset."""
+    raw = get_raw_visits()
+    offset_row = query_one(
+        "SELECT setting_value FROM website_settings WHERE setting_key = 'visitor_count_offset'"
+    )
+    try:
+        offset = int((offset_row["setting_value"] if offset_row else "0") or 0)
+    except (ValueError, TypeError):
+        offset = 0
+    return max(0, raw + offset)
 
 
 def get_community_stats() -> dict:

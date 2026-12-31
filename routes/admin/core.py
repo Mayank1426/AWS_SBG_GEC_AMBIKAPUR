@@ -5,7 +5,7 @@ from flask import flash, g, make_response, redirect, render_template, request, s
 from db import execute_db, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import log_activity, upsert_settings
-from routes.helpers import clean_form_text, get_site_settings, get_total_visits, get_unique_founding_cert_count
+from routes.helpers import clean_form_text, get_raw_visits, get_site_settings, get_total_visits, get_unique_founding_cert_count
 from security import (
     clear_failed_logins,
     generate_csrf_token,
@@ -116,6 +116,26 @@ def toggle_public_visitors():
     label = "PUBLIC (visible on website)" if new_val == "1" else "HIDDEN from public website"
     log_activity("visitors_visibility_toggled", "content", f"Total Visitors counter set to {label}.")
     flash(f"Total Visitors counter is now {label}.", "success")
+    return redirect(url_for("admin.dashboard"))
+
+
+@admin_bp.route("/visitors/set", methods=("POST",))
+@permission_required("manage_content")
+def set_visitor_count():
+    raw_input = clean_form_text(request.form, "visitor_count", 20).replace(",", "").strip()
+    if not raw_input.isdigit():
+        flash("Please enter a valid whole number (0 or higher) for the visitor count.", "error")
+        return redirect(url_for("admin.dashboard"))
+    target = max(0, min(999_999_999, int(raw_input)))
+    recorded = get_raw_visits()
+    offset = target - recorded
+    upsert_settings({"visitor_count_offset": str(offset)})
+    log_activity(
+        "visitors_count_set",
+        "content",
+        f"Manually set Total Visitors count to {target:,} (recorded={recorded:,}, offset={offset:+,}).",
+    )
+    flash(f"Total Visitors count set to {target:,}. New visits will continue counting up from {target:,}.", "success")
     return redirect(url_for("admin.dashboard"))
 
 
