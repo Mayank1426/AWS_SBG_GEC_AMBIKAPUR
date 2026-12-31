@@ -5,7 +5,7 @@ import os
 from datetime import datetime
 
 import click
-from flask import Flask, g, jsonify, render_template, request, send_from_directory
+from flask import Flask, g, jsonify, make_response, render_template, request, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import Config
@@ -154,27 +154,34 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     # Request security & maintenance lifecycle hooks
     @app.before_request
     def security_before_request():
-        if request.path == "/health":
+        if request.path in ("/health", "/favicon.ico"):
             return None
         load_current_admin()
         validate_csrf_request()
-        # Safe maintenance mode: never blocks /admin/*, /static/*, or signed-in admins.
+        # Backend-enforced maintenance mode: blocks all public routes while keeping
+        # /admin/*, /static/*, /health, /favicon.ico, and signed-in admins accessible.
         if (
             not request.path.startswith(("/admin", "/static"))
             and g.get("current_admin") is None
         ):
             site_cfg = get_site_settings()
             if site_cfg.get("maintenance_mode", "0") == "1":
-                return (
+                resp = make_response(
                     render_template(
-                        "pages/error.html",
-                        code=503,
-                        title="Under Maintenance",
-                        message=site_cfg.get("maintenance_message")
-                        or "We are updating the website. Please check back shortly.",
+                        "pages/maintenance.html",
+                        site=site_cfg,
+                        is_preview=False,
+                        show_popup=(
+                            site_cfg.get("popup_enabled", "0") == "1"
+                            and site_cfg.get("popup_target", "website") in ("maintenance", "both")
+                        ),
                     ),
                     503,
                 )
+                resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+                resp.headers["Pragma"] = "no-cache"
+                resp.headers["Retry-After"] = "3600"
+                return resp
 
     @app.after_request
     def security_after_request(response):

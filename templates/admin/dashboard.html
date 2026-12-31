@@ -72,7 +72,15 @@
   <section class="card admin-cta-card">
     <div class="card-head">
       <h2 style="color:#fff;">Website Overview</h2>
-      <span class="badge badge-amber">{{ 'Maintenance' if site.maintenance_mode == '1' else 'Live' }}</span>
+      {% if has_permission(current_admin, 'manage_settings') %}
+        <a href="{{ url_for('admin.settings_page') }}" class="badge {% if site.maintenance_mode == '1' %}badge-red{% else %}badge-green{% endif %}">
+          {{ 'Maintenance ON' if site.maintenance_mode == '1' else 'Live' }}
+        </a>
+      {% else %}
+        <span class="badge {% if site.maintenance_mode == '1' %}badge-red{% else %}badge-amber{% endif %}">
+          {{ 'Maintenance ON' if site.maintenance_mode == '1' else 'Live' }}
+        </span>
+      {% endif %}
     </div>
     <dl class="detail-list" style="margin-top:6px;">
       <div class="detail-item" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);">

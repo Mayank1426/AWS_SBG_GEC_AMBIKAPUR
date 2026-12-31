@@ -2,11 +2,11 @@
 
 import re
 
-from flask import flash, redirect, render_template, request, url_for
+from flask import current_app, flash, make_response, redirect, render_template, request, url_for
 
 from db import query_all
 from routes.admin import admin_bp
-from routes.admin.common import get_media_choices, log_activity, upsert_settings
+from routes.admin.common import get_media_choices, log_activity, save_uploaded_file, upsert_settings
 from routes.admin.media import MEDIA_CATEGORIES
 from routes.helpers import clean_form_text, get_site_settings, is_valid_email, is_valid_url
 from security import permission_required
@@ -14,6 +14,7 @@ from security import permission_required
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 VALID_BORDER_STYLES = ("solid", "dashed", "double", "none")
 VALID_SLIDER_MODES = ("card", "background")
+VALID_POPUP_TARGETS = ("website", "maintenance", "both")
 
 CONTENT_FIELDS = (
     ("site_name", 120),
@@ -126,7 +127,12 @@ def website_content():
 @admin_bp.route("/settings", methods=("GET", "POST"))
 @permission_required("manage_settings")
 def settings_page():
+    current_cfg = get_site_settings()
     if request.method == "POST":
+        popup_target = clean_form_text(request.form, "popup_target", 20).lower()
+        if popup_target not in VALID_POPUP_TARGETS:
+            popup_target = "website"
+
         updates = {
             "site_name": clean_form_text(request.form, "site_name", 120),
             "hero_tagline": clean_form_text(request.form, "hero_tagline", 400),
@@ -138,8 +144,26 @@ def settings_page():
             "social_github": clean_form_text(request.form, "social_github", 300),
             "site_logo_path": clean_form_text(request.form, "site_logo_path", 300),
             "applications_open": "1" if request.form.get("applications_open") == "1" else "0",
+            # Maintenance Mode & custom maintenance page
             "maintenance_mode": "1" if request.form.get("maintenance_mode") == "1" else "0",
-            "maintenance_message": clean_form_text(request.form, "maintenance_message", 500),
+            "maintenance_heading": clean_form_text(request.form, "maintenance_heading", 160) or "We'll Be Right Back!",
+            "maintenance_message": clean_form_text(request.form, "maintenance_message", 1000),
+            "maintenance_image_path": clean_form_text(request.form, "maintenance_image_path", 300),
+            "maintenance_show_image": "1" if request.form.get("maintenance_show_image") == "1" else "0",
+            "maintenance_show_announcement": "1" if request.form.get("maintenance_show_announcement") == "1" else "0",
+            "maintenance_announcement_title": clean_form_text(request.form, "maintenance_announcement_title", 180),
+            "maintenance_announcement_body": clean_form_text(request.form, "maintenance_announcement_body", 1000),
+            "maintenance_show_link": "1" if request.form.get("maintenance_show_link") == "1" else "0",
+            "maintenance_button_text": clean_form_text(request.form, "maintenance_button_text", 60) or "Learn More",
+            "maintenance_button_url": clean_form_text(request.form, "maintenance_button_url", 400),
+            # Announcement / Promotional Popup
+            "popup_enabled": "1" if request.form.get("popup_enabled") == "1" else "0",
+            "popup_target": popup_target,
+            "popup_title": clean_form_text(request.form, "popup_title", 180),
+            "popup_description": clean_form_text(request.form, "popup_description", 1000),
+            "popup_image_path": clean_form_text(request.form, "popup_image_path", 300),
+            "popup_button_text": clean_form_text(request.form, "popup_button_text", 60) or "Learn More",
+            "popup_button_url": clean_form_text(request.form, "popup_button_url", 400),
         }
 
         errors = []
@@ -147,24 +171,119 @@ def settings_page():
             errors.append("Website name is required.")
         if updates["contact_email"] and not is_valid_email(updates["contact_email"]):
             errors.append("Please enter a valid contact email.")
-        for key in ("social_linkedin", "social_instagram", "social_youtube", "social_github"):
+        for key in (
+            "social_linkedin",
+            "social_instagram",
+            "social_youtube",
+            "social_github",
+            "maintenance_button_url",
+            "popup_button_url",
+        ):
             if not is_valid_url(updates[key]):
-                errors.append(f"Invalid URL for {key.replace('social_', '').title()}.")
+                label = key.replace("_", " ").title()
+                errors.append(f"Invalid URL for {label} (must start with https:// or http://).")
+
+        # Optional image clear toggles
+        if request.form.get("clear_maintenance_image") == "1":
+            updates["maintenance_image_path"] = ""
+        if request.form.get("clear_popup_image") == "1":
+            updates["popup_image_path"] = ""
+
+        # Optional direct image uploads (validated by MIME, extension & magic bytes)
+        maint_file = request.files.get("maintenance_image_file")
+        if maint_file and maint_file.filename:
+            saved_path, err = save_uploaded_file(
+                maint_file, "announcements", current_app.config["ALLOWED_IMAGE_EXTENSIONS"]
+            )
+            if err:
+                errors.append(f"Maintenance image: {err}")
+            else:
+                updates["maintenance_image_path"] = saved_path
+                updates["maintenance_show_image"] = "1"
+
+        popup_file = request.files.get("popup_image_file")
+        if popup_file and popup_file.filename:
+            saved_path, err = save_uploaded_file(
+                popup_file, "announcements", current_app.config["ALLOWED_IMAGE_EXTENSIONS"]
+            )
+            if err:
+                errors.append(f"Popup image: {err}")
+            else:
+                updates["popup_image_path"] = saved_path
 
         if errors:
             for err in errors:
                 flash(err, "error")
         else:
             upsert_settings(updates)
-            log_activity("settings_updated", "settings", "Updated website & operational settings.")
-            flash("Settings saved successfully.", "success")
+            prev_mode = current_cfg.get("maintenance_mode", "0")
+            new_mode = updates["maintenance_mode"]
+            if prev_mode != new_mode:
+                state = "ENABLED" if new_mode == "1" else "DISABLED"
+                log_activity("maintenance_toggled", "settings", f"Maintenance Mode {state} via settings save.")
+            else:
+                log_activity("settings_updated", "settings", "Updated website, maintenance, and popup settings.")
+            flash("Settings saved! Changes take effect immediately.", "success")
             return redirect(url_for("admin.settings_page"))
 
     return render_template(
         "admin/settings.html",
-        settings=get_site_settings(),
+        settings=current_cfg,
         media_items=get_media_choices(),
     )
+
+
+@admin_bp.route("/settings/maintenance-toggle", methods=("POST",))
+@permission_required("manage_settings")
+def maintenance_toggle():
+    action = clean_form_text(request.form, "action", 20).lower()
+    if action not in ("enable", "disable"):
+        flash("Invalid maintenance toggle action.", "error")
+        return redirect(url_for("admin.settings_page"))
+    new_val = "1" if action == "enable" else "0"
+    upsert_settings({"maintenance_mode": new_val})
+    label = "ENABLED" if new_val == "1" else "DISABLED"
+    log_activity("maintenance_toggled", "settings", f"Maintenance Mode {label} via quick control.")
+    flash(
+        "Maintenance Mode is now ON — public visitors see your maintenance page."
+        if new_val == "1"
+        else "Maintenance Mode is now OFF — the public website is live again!",
+        "info" if new_val == "1" else "success",
+    )
+    return redirect(url_for("admin.settings_page"))
+
+
+@admin_bp.route("/settings/maintenance-preview")
+@permission_required("manage_settings")
+def maintenance_preview():
+    site_cfg = get_site_settings()
+    resp = make_response(
+        render_template(
+            "pages/maintenance.html",
+            site=site_cfg,
+            is_preview=True,
+            show_popup=(
+                site_cfg.get("popup_enabled", "0") == "1"
+                and site_cfg.get("popup_target", "website") in ("maintenance", "both")
+            ),
+        )
+    )
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
+
+
+@admin_bp.route("/settings/popup-preview")
+@permission_required("manage_settings")
+def popup_preview():
+    site_cfg = get_site_settings()
+    resp = make_response(
+        render_template(
+            "pages/popup_preview.html",
+            site=site_cfg,
+        )
+    )
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 
 
 @admin_bp.route("/logs")

@@ -2,22 +2,228 @@
 {% from 'admin/_macros.html' import media_picker %}
 {% from 'components/icons.html' import icon %}
 
-{% block title %}Settings{% endblock %}
-{% block page_title %}Settings{% endblock %}
+{% block title %}Settings &amp; Operational Controls{% endblock %}
+{% block page_title %}Settings &amp; Maintenance Control{% endblock %}
 
 {% block content %}
+{% set is_maint = (settings.get('maintenance_mode', '0') == '1') %}
+{% set is_popup = (settings.get('popup_enabled', '0') == '1') %}
+
 <div class="admin-page-head">
   <div>
-    <h1>Website Settings</h1>
-    <p>Super Admin only. Configure core branding, contacts, applications toggle, and maintenance mode safely.</p>
+    <h1>Website Settings &amp; Operational Controls</h1>
+    <p>Super Admin only. Control live Maintenance Mode, custom maintenance page content, announcement popups, and core branding.</p>
+  </div>
+  <div class="admin-actions-row">
+    <span class="badge {% if is_maint %}badge-red{% else %}badge-green{% endif %}">
+      {% if is_maint %}Maintenance Mode: ON{% else %}Website Status: LIVE{% endif %}
+    </span>
   </div>
 </div>
 
-<form method="post" action="{{ url_for('admin.settings_page') }}" data-loading style="display:flex;flex-direction:column;gap:18px;">
+{# Quick One-Click Maintenance Controls #}
+<section class="card" style="border-left:4px solid {% if is_maint %}var(--red-600){% else %}var(--green-500){% endif %};">
+  <div class="card-head" style="flex-wrap:wrap;gap:10px;">
+    <div>
+      <h2>Quick Maintenance Controls</h2>
+      <p style="font-size:0.82rem;color:var(--text-secondary);margin-top:2px;">
+        {% if is_maint %}
+          Public visitors currently see your <strong>Maintenance Page (HTTP 503)</strong>. Admin Login &amp; Admin Panel remain accessible.
+        {% else %}
+          The public website is currently <strong>accessible to all visitors</strong>.
+        {% endif %}
+      </p>
+    </div>
+    <div class="row-actions">
+      <a href="{{ url_for('admin.maintenance_preview') }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+        {{ icon('eye') }} Preview Maintenance Page
+      </a>
+      <a href="{{ url_for('admin.popup_preview') }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+        {{ icon('eye') }} Preview Popup
+      </a>
+      <form method="post" action="{{ url_for('admin.maintenance_toggle') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if is_maint %}
+          <input type="hidden" name="action" value="disable">
+          <button type="submit" class="btn btn-success-soft btn-sm"
+                  onclick="return confirm('Disable Maintenance Mode and bring the public website back online immediately?');">
+            {{ icon('check-circle') }} Disable Maintenance Mode
+          </button>
+        {% else %}
+          <input type="hidden" name="action" value="enable">
+          <button type="submit" class="btn btn-danger btn-sm"
+                  onclick="return confirm('Enable Maintenance Mode? All public visitors will see the maintenance page instead of the website.');">
+            {{ icon('lock') }} Enable Maintenance Mode
+          </button>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+</section>
+
+<form method="post" action="{{ url_for('admin.settings_page') }}" enctype="multipart/form-data" data-loading style="display:flex;flex-direction:column;gap:18px;">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
+  {# Maintenance Page Customization #}
   <section class="card">
-    <div class="card-head"><h2>General Configuration</h2></div>
+    <div class="card-head">
+      <h2>Maintenance Page Configuration</h2>
+      <span class="badge {% if is_maint %}badge-amber{% else %}badge-slate{% endif %}">{{ 'Active' if is_maint else 'Standby' }}</span>
+    </div>
+
+    <div class="toggle-grid" style="margin-bottom:14px;">
+      <label class="toggle-item">
+        <input type="checkbox" name="maintenance_mode" value="1"{% if is_maint %} checked{% endif %}>
+        <span>Maintenance Mode Enabled (locks public website)</span>
+      </label>
+      <label class="toggle-item">
+        <input type="checkbox" name="applications_open" value="1"{% if settings.applications_open == '1' %} checked{% endif %}>
+        <span>Founding Member Applications Open</span>
+      </label>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group full">
+        <label class="form-label" for="maint_heading">Maintenance Heading</label>
+        <input id="maint_heading" name="maintenance_heading" class="form-control"
+               value="{{ settings.get('maintenance_heading') or "We'll Be Right Back!" }}"
+               placeholder="We'll Be Right Back!">
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="maint_msg">Maintenance Description / Message</label>
+        <textarea id="maint_msg" name="maintenance_message" class="form-control" rows="3"
+                  placeholder="We are upgrading the website. Please check back soon.">{{ settings.get('maintenance_message', '') }}</textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="maint_img_file">Upload Maintenance Banner Image (PNG/JPG/WebP/GIF)</label>
+        <input id="maint_img_file" name="maintenance_image_file" type="file"
+               accept=".png,.jpg,.jpeg,.webp,.gif,image/*" class="form-control"
+               data-preview-target="#maintPreviewImg">
+        <img id="maintPreviewImg" class="upload-preview" alt="New maintenance image preview">
+      </div>
+      <div class="form-group">
+        {{ media_picker('maintenance_image_path', 'Or Select Existing Image', settings.get('maintenance_image_path', ''), media_items, 'Pick from Media Manager or upload a new banner on the left.') }}
+        {% if settings.get('maintenance_image_path') %}
+          <label style="font-size:0.78rem;display:flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer;">
+            <input type="checkbox" name="clear_maintenance_image" value="1"> Remove current maintenance image
+          </label>
+        {% endif %}
+      </div>
+
+      <div class="form-group full">
+        <div class="toggle-grid">
+          <label class="toggle-item">
+            <input type="checkbox" name="maintenance_show_image" value="1"{% if settings.get('maintenance_show_image', '1') == '1' %} checked{% endif %}>
+            <span>Show uploaded image on maintenance page</span>
+          </label>
+          <label class="toggle-item">
+            <input type="checkbox" name="maintenance_show_announcement" value="1"{% if settings.get('maintenance_show_announcement', '0') == '1' %} checked{% endif %}>
+            <span>Show announcement box on maintenance page</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group full">
+        <label class="form-label" for="maint_ann_title">Optional Announcement Title</label>
+        <input id="maint_ann_title" name="maintenance_announcement_title" class="form-control"
+               value="{{ settings.get('maintenance_announcement_title', '') }}"
+               placeholder="e.g. Important Event Update">
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="maint_ann_body">Additional Information / Announcement Details</label>
+        <textarea id="maint_ann_body" name="maintenance_announcement_body" class="form-control" rows="3"
+                  placeholder="Share dates, registration instructions, or notices...">{{ settings.get('maintenance_announcement_body', '') }}</textarea>
+      </div>
+
+      <div class="form-group full">
+        <label class="toggle-item" style="max-width:360px;">
+          <input type="checkbox" name="maintenance_show_link" value="1"{% if settings.get('maintenance_show_link', '0') == '1' %} checked{% endif %}>
+          <span>Show external CTA button on maintenance page</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="maint_btn_text">Button Text</label>
+        <input id="maint_btn_text" name="maintenance_button_text" class="form-control"
+               value="{{ settings.get('maintenance_button_text', 'Learn More') }}" placeholder="e.g. Register on Google Form">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="maint_btn_url">External Button URL</label>
+        <input id="maint_btn_url" name="maintenance_button_url" type="url" class="form-control"
+               value="{{ settings.get('maintenance_button_url', '') }}" placeholder="https://...">
+      </div>
+    </div>
+  </section>
+
+  {# Announcement / Promotional Popup Management #}
+  <section class="card">
+    <div class="card-head">
+      <h2>Announcement / Promotional Popup</h2>
+      <span class="badge {% if is_popup %}badge-green{% else %}badge-slate{% endif %}">{{ 'Enabled' if is_popup else 'Disabled' }}</span>
+    </div>
+    <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:12px;">
+      Display an announcement modal with an independent image, description, and clickable external link on the normal website, maintenance page, or both.
+    </p>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="toggle-item">
+          <input type="checkbox" name="popup_enabled" value="1"{% if is_popup %} checked{% endif %}>
+          <span>Enable Announcement Popup</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="popup_target">Show Popup On</label>
+        <select id="popup_target" name="popup_target" class="form-control">
+          <option value="website"{% if settings.get('popup_target', 'website') == 'website' %} selected{% endif %}>Normal Website Only</option>
+          <option value="maintenance"{% if settings.get('popup_target') == 'maintenance' %} selected{% endif %}>Maintenance Page Only</option>
+          <option value="both"{% if settings.get('popup_target') == 'both' %} selected{% endif %}>Both Website &amp; Maintenance Page</option>
+        </select>
+      </div>
+
+      <div class="form-group full">
+        <label class="form-label" for="popup_title">Popup Title</label>
+        <input id="popup_title" name="popup_title" class="form-control"
+               value="{{ settings.get('popup_title', '') }}" placeholder="e.g. AWS Cloud Workshop Registrations Open!">
+      </div>
+      <div class="form-group full">
+        <label class="form-label" for="popup_desc">Popup Description</label>
+        <textarea id="popup_desc" name="popup_description" class="form-control" rows="3"
+                  placeholder="Short announcement details shown inside the popup...">{{ settings.get('popup_description', '') }}</textarea>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="popup_img_file">Upload Popup Image (PNG/JPG/WebP/GIF)</label>
+        <input id="popup_img_file" name="popup_image_file" type="file"
+               accept=".png,.jpg,.jpeg,.webp,.gif,image/*" class="form-control"
+               data-preview-target="#popupPreviewImg">
+        <img id="popupPreviewImg" class="upload-preview" alt="New popup image preview">
+      </div>
+      <div class="form-group">
+        {{ media_picker('popup_image_path', 'Or Select Existing Image', settings.get('popup_image_path', ''), media_items, 'Independent from the maintenance banner image.') }}
+        {% if settings.get('popup_image_path') %}
+          <label style="font-size:0.78rem;display:flex;align-items:center;gap:6px;margin-top:4px;cursor:pointer;">
+            <input type="checkbox" name="clear_popup_image" value="1"> Remove current popup image
+          </label>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="popup_btn_text">Popup Button Text</label>
+        <input id="popup_btn_text" name="popup_button_text" class="form-control"
+               value="{{ settings.get('popup_button_text', 'Learn More') }}" placeholder="e.g. Register Now">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="popup_btn_url">Popup External Link URL</label>
+        <input id="popup_btn_url" name="popup_button_url" type="url" class="form-control"
+               value="{{ settings.get('popup_button_url', '') }}" placeholder="https://...">
+      </div>
+    </div>
+  </section>
+
+  {# Core Website Settings #}
+  <section class="card">
+    <div class="card-head"><h2>General Website Configuration</h2></div>
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Website Name <span class="req">*</span></label><input name="site_name" class="form-control" required value="{{ settings.site_name }}"></div>
       <div class="form-group">{{ media_picker('site_logo_path', 'Custom Website Logo', settings.site_logo_path, media_items, 'Leave empty to use default AWS logo mark.') }}</div>
@@ -31,30 +237,14 @@
     </div>
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Operational Controls</h2></div>
-    <div class="toggle-grid" style="margin-bottom:14px;">
-      <label class="toggle-item">
-        <input type="checkbox" name="applications_open" value="1"{% if settings.applications_open == '1' %} checked{% endif %}>
-        <span>Founding Member Applications Open</span>
-      </label>
-      <label class="toggle-item">
-        <input type="checkbox" name="maintenance_mode" value="1"{% if settings.maintenance_mode == '1' %} checked{% endif %}>
-        <span>Maintenance Mode (admins still access panel)</span>
-      </label>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Maintenance Mode Message</label>
-      <textarea name="maintenance_message" class="form-control" rows="2">{{ settings.maintenance_message }}</textarea>
-    </div>
-  </section>
-
   <div class="info-box">
     <strong>Security Note:</strong> <code>SECRET_KEY</code>, password hashes, and server environment variables are intentionally never exposed in this interface.
   </div>
 
-  <div>
-    <button type="submit" class="btn btn-primary">{{ icon('check-circle') }} Save Settings</button>
+  <div class="row-actions">
+    <button type="submit" class="btn btn-primary">{{ icon('check-circle') }} Save All Settings</button>
+    <a href="{{ url_for('admin.maintenance_preview') }}" target="_blank" rel="noopener" class="btn btn-outline">{{ icon('eye') }} Preview Maintenance Page</a>
+    <a href="{{ url_for('admin.popup_preview') }}" target="_blank" rel="noopener" class="btn btn-outline">{{ icon('eye') }} Preview Announcement Popup</a>
   </div>
 </form>
 {% endblock %}

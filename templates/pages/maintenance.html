@@ -1,0 +1,205 @@
+{% from 'components/icons.html' import aws_logo, icon %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ site.get('maintenance_heading', "We'll Be Right Back!") }} – {{ site.site_name }}</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='favicon.png') }}">
+  <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
+  <style>
+    .maint-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(124, 58, 237, 0.14), transparent 38%),
+        radial-gradient(circle at 88% 82%, rgba(255, 153, 0, 0.12), transparent 38%),
+        var(--bg-page);
+    }
+    .maint-preview-banner {
+      max-width: 720px;
+      width: 100%;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .maint-card {
+      width: 100%;
+      max-width: 720px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      box-shadow: 0 20px 60px rgba(22, 27, 64, 0.1);
+      padding: 36px 32px;
+      text-align: center;
+    }
+    .maint-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .maint-brand .brand-logo-svg { width: 50px; }
+    .maint-brand-text { text-align: left; line-height: 1.2; }
+    .maint-brand-text strong { display: block; font-size: 0.92rem; color: var(--navy-900); }
+    .maint-brand-text span { font-size: 0.76rem; font-weight: 600; color: var(--purple-600); }
+    .maint-banner-img {
+      width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      border-radius: 16px;
+      background: var(--bg-lavender-soft);
+      border: 1px solid var(--border);
+      margin: 18px 0 20px;
+    }
+    .maint-card h1 {
+      font-size: clamp(1.55rem, 3.4vw, 2.2rem);
+      font-weight: 800;
+      color: var(--navy-900);
+      margin: 10px 0 12px;
+    }
+    .maint-message {
+      font-size: 0.96rem;
+      color: var(--text-secondary);
+      line-height: 1.65;
+      white-space: pre-wrap;
+      max-width: 580px;
+      margin: 0 auto;
+    }
+    .maint-announcement {
+      margin-top: 22px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      background: var(--bg-lavender-soft);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--purple-600);
+      text-align: left;
+    }
+    .maint-announcement h2 {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--navy-900);
+      margin-bottom: 6px;
+    }
+    .maint-announcement p {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+      line-height: 1.55;
+    }
+    .maint-actions {
+      margin-top: 24px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .maint-footer {
+      margin-top: 18px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .maint-footer a {
+      color: var(--purple-600);
+      font-weight: 700;
+    }
+    @media (max-width: 600px) {
+      .maint-card { padding: 24px 18px; border-radius: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="maint-page">
+    {% if is_preview %}
+      <div class="maint-preview-banner">
+        <span>PREVIEW MODE — Public visitors see this page when Maintenance Mode is enabled.</span>
+        <a href="{{ url_for('admin.settings_page') }}" class="btn btn-outline btn-xs">Back to Settings</a>
+      </div>
+    {% endif %}
+
+    <section class="maint-card">
+      <div class="maint-brand">
+        {% if site.get('site_logo_path') and (site.site_logo_path | asset_exists) %}
+          <img src="{{ url_for('static', filename=(site.site_logo_path | asset_path)) }}" alt="{{ site.site_name }}" class="brand-logo-svg" style="max-height:42px;width:auto;object-fit:contain;">
+        {% else %}
+          {{ aws_logo('brand-logo-svg') }}
+        {% endif %}
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div class="maint-brand-text">
+          <strong>{{ site.site_name }}</strong>
+          <span>{{ site.college_name }}</span>
+        </div>
+      </div>
+
+      <div>
+        <span class="badge badge-amber">{{ icon('clock') }} Scheduled Maintenance</span>
+      </div>
+
+      <h1>{{ site.get('maintenance_heading') or "We'll Be Right Back!" }}</h1>
+
+      <p class="maint-message">{{ site.get('maintenance_message') or 'We are updating the website. Please check back shortly.' }}</p>
+
+      {% set m_img = site.get('maintenance_image_path', '') %}
+      {% if site.get('maintenance_show_image', '1') == '1' and m_img and (m_img | asset_exists) %}
+        <img src="{{ url_for('static', filename=(m_img | asset_path)) }}" alt="{{ site.get('maintenance_heading') or 'Maintenance banner' }}" class="maint-banner-img">
+      {% endif %}
+
+      {% set ann_title = site.get('maintenance_announcement_title', '') %}
+      {% set ann_body = site.get('maintenance_announcement_body', '') %}
+      {% if site.get('maintenance_show_announcement', '0') == '1' and (ann_title or ann_body) %}
+        <div class="maint-announcement">
+          {% if ann_title %}<h2>{{ ann_title }}</h2>{% endif %}
+          {% if ann_body %}<p>{{ ann_body }}</p>{% endif %}
+        </div>
+      {% endif %}
+
+      {% set m_url = site.get('maintenance_button_url', '') %}
+      {% if site.get('maintenance_show_link', '0') == '1' and m_url %}
+        <div class="maint-actions">
+          <a href="{{ m_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            {{ site.get('maintenance_button_text') or 'Learn More' }} {{ icon('external') }}
+          </a>
+        </div>
+      {% endif %}
+    </section>
+
+    <footer class="maint-footer">
+      <span>{{ site.motto }}</span>
+      <span>&copy; {{ current_year }} {{ site.site_name }}</span>
+      <a href="{{ url_for('admin.login') }}">Admin Login</a>
+    </footer>
+  </main>
+
+  {% if show_popup %}
+    {% include 'components/popup.html' %}
+  {% endif %}
+
+  <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+</body>
+</html>

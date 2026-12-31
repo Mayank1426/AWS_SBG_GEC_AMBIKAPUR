@@ -270,6 +270,21 @@
     });
   };
 
+  const initAnnouncementPopup = () => {
+    const popup = document.querySelector("[data-sbg-popup]");
+    if (!popup) return;
+    const closePopup = () => popup.classList.remove("is-open");
+    popup.querySelectorAll("[data-sbg-popup-close]").forEach((btn) => {
+      btn.addEventListener("click", closePopup);
+    });
+    popup.addEventListener("click", (event) => {
+      if (event.target === popup) closePopup();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && popup.classList.contains("is-open")) closePopup();
+    });
+  };
+
   document.addEventListener("DOMContentLoaded", () => {
     initNavbar();
     initDropdowns();
@@ -279,5 +294,6 @@
     initFormValidation();
     initPasswordToggle();
     initHeroSlider();
+    initAnnouncementPopup();
   });
 })();

@@ -27,6 +27,10 @@
 
   {% include 'components/footer.html' %}
 
+  {% if site.get('popup_enabled', '0') == '1' and site.get('popup_target', 'website') in ('website', 'both') and not request.path.startswith('/admin') %}
+    {% include 'components/popup.html' %}
+  {% endif %}
+
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>

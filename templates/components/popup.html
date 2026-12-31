@@ -1,0 +1,89 @@
+{% from 'components/icons.html' import icon %}
+{% set p_img = site.get('popup_image_path', '') %}
+{% set p_title = site.get('popup_title', '') %}
+{% set p_desc = site.get('popup_description', '') %}
+{% set p_btn_text = site.get('popup_button_text', 'Learn More') or 'Learn More' %}
+{% set p_btn_url = site.get('popup_button_url', '') %}
+{% set has_popup_content = (p_img and (p_img | asset_exists)) or p_title or p_desc or p_btn_url %}
+
+{% if has_popup_content %}
+<style>
+  .sbg-popup-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    background: rgba(13, 21, 61, 0.72);
+    backdrop-filter: blur(5px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  .sbg-popup-backdrop.is-open { display: flex; }
+  .sbg-popup-panel {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    background: #fff;
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.35);
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .sbg-popup-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 0;
+    background: rgba(15, 23, 42, 0.72);
+    color: #fff;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .sbg-popup-media img {
+    width: 100%;
+    max-height: 320px;
+    object-fit: contain;
+    background: var(--bg-lavender-soft);
+    display: block;
+  }
+  .sbg-popup-body { padding: 22px 24px 24px; text-align: center; }
+  .sbg-popup-body h2 { font-size: 1.25rem; font-weight: 800; color: var(--navy-900); margin-bottom: 8px; }
+  .sbg-popup-body p { font-size: 0.9rem; color: var(--text-secondary); white-space: pre-wrap; line-height: 1.55; }
+  .sbg-popup-actions { margin-top: 18px; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+</style>
+<div class="sbg-popup-backdrop is-open" data-sbg-popup role="dialog" aria-modal="true" aria-labelledby="sbgPopupTitle">
+  <div class="sbg-popup-panel">
+    <button type="button" class="sbg-popup-close" data-sbg-popup-close aria-label="Close announcement">&times;</button>
+
+    {% if p_img and (p_img | asset_exists) %}
+      <div class="sbg-popup-media">
+        <img src="{{ url_for('static', filename=(p_img | asset_path)) }}" alt="{{ p_title or 'Announcement' }}">
+      </div>
+    {% endif %}
+
+    <div class="sbg-popup-body">
+      {% if p_title %}
+        <h2 id="sbgPopupTitle">{{ p_title }}</h2>
+      {% endif %}
+      {% if p_desc %}
+        <p>{{ p_desc }}</p>
+      {% endif %}
+      <div class="sbg-popup-actions">
+        {% if p_btn_url %}
+          <a href="{{ p_btn_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+            {{ p_btn_text }} {{ icon('external') }}
+          </a>
+        {% endif %}
+        <button type="button" class="btn btn-outline btn-sm" data-sbg-popup-close>Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
