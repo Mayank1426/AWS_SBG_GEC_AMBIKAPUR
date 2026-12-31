@@ -46,7 +46,7 @@
 {% macro image_slot(path, alt, label, icon_name='image', ratio_class='ratio-16x9', sublabel='', dark=false) -%}
 <div class="image-slot {{ ratio_class }}">
   {% if path and (path | asset_exists) %}
-    <img src="{{ url_for('static', filename=(path | asset_path)) }}" alt="{{ alt }}" loading="lazy">
+    <img src="{{ path | asset_url }}" alt="{{ alt }}" loading="lazy">
   {% else %}
     <div class="media-placeholder{% if dark %} media-placeholder-dark{% endif %}">
       {{ icon(icon_name) }}

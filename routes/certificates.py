@@ -2,11 +2,12 @@
 
 from pathlib import Path
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, send_from_directory, url_for
+from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, send_from_directory, url_for
 
 from db import execute_db, query_all, query_one
 from routes.helpers import clean_form_text, normalize_static_path, static_asset_exists
 from services.certificate_generator import CATEGORY_LABELS, SUPPORTED_CATEGORIES
+from services.storage import fetch_bytes, is_supabase_path
 
 certificates_bp = Blueprint("certificates", __name__, url_prefix="/certificates")
 
@@ -161,6 +162,16 @@ def view_inline(certificate_id: str):
     if not certificate or certificate["status"] != "issued" or not static_asset_exists(certificate["pdf_path"]):
         flash("Certificate PDF is not available to view.", "info")
         return redirect(url_for("certificates.portal"))
+    if is_supabase_path(certificate["pdf_path"]):
+        pdf_bytes = fetch_bytes(certificate["pdf_path"])
+        if not pdf_bytes:
+            flash("Certificate PDF could not be retrieved from cloud storage.", "info")
+            return redirect(url_for("certificates.portal"))
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{certificate["certificate_id"]}.pdf"'},
+        )
     normalized = normalize_static_path(certificate["pdf_path"])
     static_root = Path(current_app.config["STATIC_DIR"]).resolve()
     file_path = (static_root / normalized).resolve()
@@ -198,6 +209,22 @@ def download(certificate_id: str):
         flash("The PDF file for this certificate is not available yet.", "info")
         return redirect(url_for("certificates.verify", certificate_id=certificate["certificate_id"]))
 
+    safe_name = f"{certificate['certificate_id']}.pdf"
+    if is_supabase_path(certificate["pdf_path"]):
+        pdf_bytes = fetch_bytes(certificate["pdf_path"])
+        if not pdf_bytes:
+            flash("The PDF file for this certificate could not be retrieved from cloud storage.", "info")
+            return redirect(url_for("certificates.verify", certificate_id=certificate["certificate_id"]))
+        execute_db(
+            "UPDATE certificates SET download_count = download_count + 1, updated_at = datetime('now') WHERE id = ?",
+            (certificate["id"],),
+        )
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+        )
+
     normalized = normalize_static_path(certificate["pdf_path"])
     static_root = Path(current_app.config["STATIC_DIR"]).resolve()
     file_path = (static_root / normalized).resolve()
@@ -211,5 +238,4 @@ def download(certificate_id: str):
         "UPDATE certificates SET download_count = download_count + 1, updated_at = datetime('now') WHERE id = ?",
         (certificate["id"],),
     )
-    safe_name = f"{certificate['certificate_id']}.pdf"
     return send_from_directory(file_path.parent, file_path.name, as_attachment=True, download_name=safe_name)

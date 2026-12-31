@@ -1,13 +1,14 @@
 """Super Admin system routes: Admin Management and SQLite Backup & Restore."""
 
+import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import current_app, flash, g, redirect, render_template, request, send_from_directory, url_for
+from flask import Response, current_app, flash, g, redirect, render_template, request, send_from_directory, url_for
 from werkzeug.utils import secure_filename
 
-from db import execute_db, query_all, query_one
+from db import DB_INTEGRITY_ERRORS, execute_db, is_postgres, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import log_activity
 from routes.helpers import clean_form_text, is_valid_email
@@ -98,7 +99,7 @@ def admins_update(admin_id: int):
         )
         log_activity("admin_updated", "admins", f"Updated admin '{target['username']}' (role={role}, active={is_active}).")
         flash(f"Updated admin '{target['username']}'.", "success")
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         flash("Email is already assigned to another admin account.", "error")
     return redirect(url_for("admin.admins_list"))
 
@@ -183,6 +184,8 @@ def _create_backup_file(notes: str = "") -> str:
 @admin_bp.route("/backup")
 @permission_required("manage_backups")
 def backup_page():
+    if is_postgres():
+        return render_template("admin/backup.html", backups=[], is_pg=True)
     backup_dir = Path(current_app.config["BACKUP_DIR"]).resolve()
     rows = query_all(
         """
@@ -197,12 +200,42 @@ def backup_page():
         item = dict(r)
         item["exists"] = (backup_dir / r["filename"]).is_file()
         backups.append(item)
-    return render_template("admin/backup.html", backups=backups)
+    return render_template("admin/backup.html", backups=backups, is_pg=False)
+
+
+@admin_bp.route("/backup/export-json")
+@permission_required("manage_backups")
+def backup_export_json():
+    """Export all non-secret application tables as a downloadable JSON snapshot (works on PostgreSQL & SQLite)."""
+    tables = (
+        "website_settings", "members", "founding_member_applications", "events",
+        "event_registrations", "announcements", "media", "resources", "team_members",
+        "leaderboard", "certificate_templates", "certificates", "contact_messages",
+        "activity_logs",
+    )
+    snapshot = {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "database_backend": "postgresql" if is_postgres() else "sqlite",
+        "tables": {},
+    }
+    for tbl in tables:
+        rows = query_all(f"SELECT * FROM {tbl}")
+        snapshot["tables"][tbl] = [dict(r) for r in rows]
+    log_activity("backup_exported_json", "backup", "Exported full JSON snapshot of application data.")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return Response(
+        json.dumps(snapshot, indent=2, default=str),
+        mimetype="application/json",
+        headers={"Content-Disposition": f'attachment; filename="aws_sbg_export_{ts}.json"'},
+    )
 
 
 @admin_bp.route("/backup/create", methods=("POST",))
 @permission_required("manage_backups")
 def backup_create():
+    if is_postgres():
+        flash("Your database is managed permanently by Supabase PostgreSQL. Use 'Export JSON Snapshot' below for portable backups.", "info")
+        return redirect(url_for("admin.backup_page"))
     notes = clean_form_text(request.form, "notes", 200) or "Manual backup"
     filename = _create_backup_file(notes)
     log_activity("backup_created", "backup", f"Created SQLite backup '{filename}'.")
@@ -231,6 +264,9 @@ def backup_download(filename: str):
 @admin_bp.route("/backup/restore", methods=("POST",))
 @permission_required("manage_backups")
 def backup_restore():
+    if is_postgres():
+        flash("SQLite .db restore is disabled while connected to Supabase PostgreSQL.", "info")
+        return redirect(url_for("admin.backup_page"))
     filename = secure_filename(clean_form_text(request.form, "filename", 140))
     backup_dir = Path(current_app.config["BACKUP_DIR"]).resolve()
     source_path = (backup_dir / filename).resolve()
@@ -280,6 +316,9 @@ def backup_restore():
 @permission_required("manage_backups")
 def backup_upload_restore():
     """Upload a local SQLite .db backup file, validate integrity, safety-backup current DB, and restore."""
+    if is_postgres():
+        flash("SQLite .db upload restore is disabled while connected to Supabase PostgreSQL.", "info")
+        return redirect(url_for("admin.backup_page"))
     upload = request.files.get("backup_file")
     if not upload or not upload.filename:
         flash("Please select a .db SQLite backup file to upload.", "error")

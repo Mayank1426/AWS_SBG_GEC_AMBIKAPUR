@@ -3,12 +3,6 @@ services:
     name: aws-sbg-geca
     runtime: python
     plan: free
-    # For permanent SQLite & upload persistence on Render, change plan to: starter
-    # and uncomment the disk + DATA_DIR entries below:
-    # disk:
-    #   name: sbg-data
-    #   mountPath: /var/data
-    #   sizeGB: 1
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT
     healthCheckPath: /health
@@ -23,6 +17,12 @@ services:
         value: "1"
       - key: FLASK_DEBUG
         value: "0"
-      # - key: DATA_DIR
-      #   value: /var/data/app_data
-      # Note: attach Persistent Disk at /var/data to persist SQLite DB, backups & secret key permanently.
+      # Set these in Render Dashboard → Environment (do NOT commit real values):
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: sbg-media

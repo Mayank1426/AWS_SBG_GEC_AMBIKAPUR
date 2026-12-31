@@ -28,7 +28,7 @@
         <span class="badge badge-amber" id="activeFieldBadge">Click a field → then click image</span>
       </div>
       <div class="cert-stage-wrap" id="certStage">
-        <img src="{{ url_for('static', filename=(tpl.file_path | asset_path)) }}" alt="{{ tpl.name }}" class="cert-stage-img" id="certStageImg">
+        <img src="{{ tpl.file_path | asset_url }}" alt="{{ tpl.name }}" class="cert-stage-img" id="certStageImg">
         {% for key, label in field_defs %}
           {% set fc = field_config[key] %}
           {% set tx = '0%' if fc.align == 'left' else ('-100%' if fc.align == 'right' else '-50%') %}

@@ -31,7 +31,7 @@
         <article class="card card-interactive media-card"
                  {% if valid_file %}
                    data-lightbox-trigger
-                   data-src="{{ url_for('static', filename=(photo.image_path | asset_path)) }}"
+                   data-src="{{ photo.image_path | asset_url }}"
                    data-title="{{ photo.title }}"
                    data-caption="{{ photo.caption or '' }}"
                  {% endif %}>

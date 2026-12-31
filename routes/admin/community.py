@@ -1,10 +1,8 @@
 """Admin community management routes: Announcements, Resources, Team, Leaderboard, Feedback Messages."""
 
-import sqlite3
-
 from flask import flash, redirect, render_template, request, url_for
 
-from db import execute_db, get_db, query_all, query_one
+from db import DB_INTEGRITY_ERRORS, execute_db, get_db, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import get_media_choices, log_activity
 from routes.helpers import (
@@ -408,7 +406,7 @@ def leaderboard_create_member():
             (member_id, points, events_attended, badges_count, note, is_visible),
         )
         conn.commit()
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         conn.rollback()
         flash("Could not save leaderboard entry due to a duplicate constraint conflict.", "error")
         return redirect(url_for("admin.leaderboard_list"))

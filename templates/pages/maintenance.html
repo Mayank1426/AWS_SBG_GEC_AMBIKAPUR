@@ -146,7 +146,7 @@
     <section class="maint-card">
       <div class="maint-brand">
         {% if site.get('site_logo_path') and (site.site_logo_path | asset_exists) %}
-          <img src="{{ url_for('static', filename=(site.site_logo_path | asset_path)) }}" alt="{{ site.site_name }}" class="brand-logo-svg" style="max-height:42px;width:auto;object-fit:contain;">
+          <img src="{{ site.site_logo_path | asset_url }}" alt="{{ site.site_name }}" class="brand-logo-svg" style="max-height:42px;width:auto;object-fit:contain;">
         {% else %}
           {{ aws_logo('brand-logo-svg') }}
         {% endif %}
@@ -167,7 +167,7 @@
 
       {% set m_img = site.get('maintenance_image_path', '') %}
       {% if site.get('maintenance_show_image', '1') == '1' and m_img and (m_img | asset_exists) %}
-        <img src="{{ url_for('static', filename=(m_img | asset_path)) }}" alt="{{ site.get('maintenance_heading') or 'Maintenance banner' }}" class="maint-banner-img">
+        <img src="{{ m_img | asset_url }}" alt="{{ site.get('maintenance_heading') or 'Maintenance banner' }}" class="maint-banner-img">
       {% endif %}
 
       {% set ann_title = site.get('maintenance_announcement_title', '') %}

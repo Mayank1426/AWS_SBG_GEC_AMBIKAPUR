@@ -8,74 +8,97 @@
 {% block content %}
 <div class="admin-page-head">
   <div>
-    <h1>Database Backup &amp; Restore</h1>
-    <p>Super Admin only. Every restore validates SQLite integrity and saves an automatic safety copy first.</p>
+    <h1>Database Backup &amp; Export</h1>
+    <p>Super Admin only. Download portable snapshots of your community data at any time.</p>
+  </div>
+  <div class="admin-actions-row">
+    <span class="badge {% if is_pg %}badge-green{% else %}badge-blue{% endif %}">
+      {{ 'Supabase PostgreSQL' if is_pg else 'Local SQLite' }}
+    </span>
+    <a href="{{ url_for('admin.backup_export_json') }}" class="btn btn-primary btn-sm">
+      {{ icon('download') }} Export JSON Snapshot
+    </a>
   </div>
 </div>
 
-<section class="admin-split">
-  <div class="card">
-    <div class="card-head"><h2>Create SQLite Backup</h2></div>
-    <form method="post" action="{{ url_for('admin.backup_create') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;" data-loading>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input name="notes" class="form-control" style="max-width:340px;" placeholder="Optional backup label (e.g. Before event launch)">
-      <button type="submit" class="btn btn-primary btn-sm">{{ icon('database') }} Create Backup Now</button>
-    </form>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h2>Upload &amp; Restore Backup (.db)</h2></div>
-    <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:10px;">
-      Upload a valid local SQLite backup (e.g. <code>sbg.db</code>). Integrity is checked and an automatic safety copy is created before replacing live data.
+{% if is_pg %}
+  <section class="card" style="border-left:4px solid var(--green-500);">
+    <div class="card-head">
+      <h2>Connected to Supabase PostgreSQL</h2>
+      <span class="badge badge-green">Permanent Cloud Storage</span>
+    </div>
+    <p style="font-size:0.88rem;color:var(--text-secondary);line-height:1.6;">
+      All members, applications, events, certificates, feedback messages, leaderboard scores, settings, and admin logs are stored permanently in your <strong>Supabase PostgreSQL</strong> database and survive Render restarts and redeploys automatically.
     </p>
-    <form method="post" action="{{ url_for('admin.backup_upload_restore') }}" enctype="multipart/form-data"
-          data-confirm="Replace live database with the uploaded .db file? A pre-restore safety backup will be saved first."
-          data-confirm-title="Upload & Restore Database" data-confirm-btn="Validate & Restore"
-          style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="file" name="backup_file" accept=".db" class="form-control" style="max-width:300px;" required>
-      <button type="submit" class="btn btn-outline btn-sm">{{ icon('upload') }} Upload &amp; Restore</button>
-    </form>
-  </div>
-</section>
+    <p style="font-size:0.84rem;color:var(--text-secondary);margin-top:8px;">
+      Use <strong>Export JSON Snapshot</strong> above anytime you want a local downloadable copy of your application records (admin password hashes and secrets are never exported). Full point-in-time database backups can also be managed from your Supabase Dashboard.
+    </p>
+  </section>
+{% else %}
+  <section class="admin-split">
+    <div class="card">
+      <div class="card-head"><h2>Create SQLite Backup</h2></div>
+      <form method="post" action="{{ url_for('admin.backup_create') }}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;" data-loading>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="notes" class="form-control" style="max-width:340px;" placeholder="Optional backup label (e.g. Before event launch)">
+        <button type="submit" class="btn btn-primary btn-sm">{{ icon('database') }} Create Backup Now</button>
+      </form>
+    </div>
 
-<section class="card">
-  <div class="card-head"><h2>Backup History ({{ backups | length }})</h2></div>
-  <div class="admin-table-wrap">
-    <table class="admin-table">
-      <thead><tr><th>Filename</th><th>Size</th><th>Created By</th><th>Notes</th><th>Created</th><th>Actions</th></tr></thead>
-      <tbody>
-        {% if backups %}
-          {% for b in backups %}
-            <tr>
-              <td><strong>{{ b.filename }}</strong></td>
-              <td>{{ (b.size_bytes / 1024) | round(1) }} KB</td>
-              <td>{{ b.created_by_name or 'System' }}</td>
-              <td>{{ b.notes or '—' }}</td>
-              <td style="white-space:nowrap;">{{ b.created_at | fmt_date('%d %b %Y, %H:%M') }}</td>
-              <td>
-                {% if b.exists %}
-                  <div class="row-actions">
-                    <a href="{{ url_for('admin.backup_download', filename=b.filename) }}" class="btn btn-outline btn-xs">{{ icon('download') }} Download</a>
-                    <form method="post" action="{{ url_for('admin.backup_restore') }}"
-                          data-confirm="Restore live database from '{{ b.filename }}'? An automatic pre-restore safety backup will be created first."
-                          data-confirm-title="Restore Database" data-confirm-btn="Restore Now">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                      <input type="hidden" name="filename" value="{{ b.filename }}">
-                      <button type="submit" class="btn btn-danger btn-xs">Restore</button>
-                    </form>
-                  </div>
-                {% else %}
-                  <span class="badge badge-slate">File missing</span>
-                {% endif %}
-              </td>
-            </tr>
-          {% endfor %}
-        {% else %}
-          {{ empty_row(6, 'No backups created yet. Create your first snapshot above.') }}
-        {% endif %}
-      </tbody>
-    </table>
-  </div>
-</section>
+    <div class="card">
+      <div class="card-head"><h2>Upload &amp; Restore Backup (.db)</h2></div>
+      <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:10px;">
+        Upload a valid local SQLite backup (e.g. <code>sbg.db</code>). Integrity is checked and an automatic safety copy is created before replacing live data.
+      </p>
+      <form method="post" action="{{ url_for('admin.backup_upload_restore') }}" enctype="multipart/form-data"
+            data-confirm="Replace live database with the uploaded .db file? A pre-restore safety backup will be saved first."
+            data-confirm-title="Upload & Restore Database" data-confirm-btn="Validate & Restore"
+            style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="file" name="backup_file" accept=".db" class="form-control" style="max-width:300px;" required>
+        <button type="submit" class="btn btn-outline btn-sm">{{ icon('upload') }} Upload &amp; Restore</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Backup History ({{ backups | length }})</h2></div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Filename</th><th>Size</th><th>Created By</th><th>Notes</th><th>Created</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% if backups %}
+            {% for b in backups %}
+              <tr>
+                <td><strong>{{ b.filename }}</strong></td>
+                <td>{{ (b.size_bytes / 1024) | round(1) }} KB</td>
+                <td>{{ b.created_by_name or 'System' }}</td>
+                <td>{{ b.notes or '—' }}</td>
+                <td style="white-space:nowrap;">{{ b.created_at | fmt_date('%d %b %Y, %H:%M') }}</td>
+                <td>
+                  {% if b.exists %}
+                    <div class="row-actions">
+                      <a href="{{ url_for('admin.backup_download', filename=b.filename) }}" class="btn btn-outline btn-xs">{{ icon('download') }} Download</a>
+                      <form method="post" action="{{ url_for('admin.backup_restore') }}"
+                            data-confirm="Restore live database from '{{ b.filename }}'? An automatic pre-restore safety backup will be created first."
+                            data-confirm-title="Restore Database" data-confirm-btn="Restore Now">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="filename" value="{{ b.filename }}">
+                        <button type="submit" class="btn btn-danger btn-xs">Restore</button>
+                      </form>
+                    </div>
+                  {% else %}
+                    <span class="badge badge-slate">File missing</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            {{ empty_row(6, 'No backups created yet. Create your first snapshot above.') }}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
 {% endblock %}

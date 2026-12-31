@@ -9,9 +9,10 @@ from flask import Flask, g, jsonify, make_response, render_template, request, se
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import Config
-from db import close_db, execute_db, init_db, query_one
+from db import close_db, db_health_status, execute_db, init_db, query_one
 from routes import register_blueprints
 from routes.helpers import (
+    asset_url,
     branch_short,
     format_display_date,
     get_site_settings,
@@ -19,6 +20,7 @@ from routes.helpers import (
     normalize_static_path,
     static_asset_exists,
 )
+from services.storage import storage_health_status
 from security import (
     USERNAME_RE,
     apply_security_headers,
@@ -141,10 +143,20 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     init_db(app)
     _bootstrap_superadmin_from_env(app)
 
-    # Lightweight health check for Render and uptime keep-awake pings (bypass maintenance mode).
+    # Lightweight health check verifying DB + Storage connectivity (bypasses maintenance mode).
     @app.route("/health")
     def health_check():
-        return jsonify({"status": "ok"}), 200
+        db_stat = db_health_status()
+        st_stat = storage_health_status()
+        overall_ok = db_stat["ok"]
+        payload = {
+            "status": "ok" if overall_ok else "error",
+            "database": db_stat["backend"],
+            "database_ok": db_stat["ok"],
+            "storage": st_stat["backend"],
+            "storage_ok": st_stat["ok"],
+        }
+        return jsonify(payload), (200 if overall_ok else 503)
 
     # Serve favicon at root path for Google Search & browser crawlers (no 404).
     @app.route("/favicon.ico")
@@ -195,6 +207,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     app.jinja_env.filters["fmt_date"] = format_display_date
     app.jinja_env.filters["asset_exists"] = static_asset_exists
     app.jinja_env.filters["asset_path"] = normalize_static_path
+    app.jinja_env.filters["asset_url"] = asset_url
     app.jinja_env.filters["branch_short"] = branch_short
     app.jinja_env.filters["role_label"] = get_role_label
 

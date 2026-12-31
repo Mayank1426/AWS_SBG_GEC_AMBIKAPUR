@@ -5,9 +5,10 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import current_app
+from flask import current_app, url_for
 
 from db import query_all, query_one
+from services.storage import is_supabase_path, public_url as supabase_public_url
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 PHONE_RE = re.compile(r"^[0-9+\-\s()]{7,20}$")
@@ -89,9 +90,11 @@ def get_leaderboard_entries(limit: int | None = None) -> list:
 
 
 def static_asset_exists(relative_path: str | None) -> bool:
-    """Safely verify that a DB-stored relative static path resolves to a real file inside static/."""
+    """Verify a stored path exists in Supabase Storage (sb:) or safely inside local static/."""
     if not relative_path:
         return False
+    if is_supabase_path(relative_path):
+        return bool(supabase_public_url(relative_path))
     cleaned = relative_path.strip().lstrip("/").replace("\\", "/")
     if cleaned.startswith("static/"):
         cleaned = cleaned[len("static/") :]
@@ -108,10 +111,21 @@ def normalize_static_path(relative_path: str | None) -> str:
     """Normalize a stored static asset path for Flask's url_for('static', filename=...)."""
     if not relative_path:
         return ""
+    if is_supabase_path(relative_path):
+        return relative_path.strip()
     cleaned = relative_path.strip().lstrip("/").replace("\\", "/")
     if cleaned.startswith("static/"):
         cleaned = cleaned[len("static/") :]
     return cleaned
+
+
+def asset_url(relative_path: str | None) -> str:
+    """Resolve either a Supabase Storage path (sb:) or a local static/ path into a browser URL."""
+    if not relative_path:
+        return ""
+    if is_supabase_path(relative_path):
+        return supabase_public_url(relative_path)
+    return url_for("static", filename=normalize_static_path(relative_path))
 
 
 def is_valid_email(value: str) -> bool:
@@ -166,9 +180,11 @@ def is_valid_url(value: str) -> bool:
 
 
 def format_display_date(value: str | None, fmt: str = "%d %b %Y") -> str:
-    """Format ISO date strings cleanly for display; pass through if already formatted."""
+    """Format ISO date strings or date/datetime objects cleanly for display."""
     if not value:
         return ""
+    if hasattr(value, "strftime"):
+        return value.strftime(fmt)
     raw = str(value).strip()
     for pattern in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
         try:

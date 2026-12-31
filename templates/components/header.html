@@ -5,7 +5,7 @@
   <div class="container header-inner">
     <a href="{{ url_for('main.home') }}" class="brand-link" aria-label="{{ site.site_name }} - {{ site.college_name }}">
       {% if site.site_logo_path and (site.site_logo_path | asset_exists) %}
-        <img src="{{ url_for('static', filename=(site.site_logo_path | asset_path)) }}" alt="{{ site.site_name }}" class="brand-logo-svg" style="max-height:40px;width:auto;object-fit:contain;">
+        <img src="{{ site.site_logo_path | asset_url }}" alt="{{ site.site_name }}" class="brand-logo-svg" style="max-height:40px;width:auto;object-fit:contain;">
       {% else %}
         {{ aws_logo('brand-logo-svg') }}
       {% endif %}

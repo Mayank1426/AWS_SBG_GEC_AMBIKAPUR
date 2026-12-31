@@ -21,9 +21,9 @@
            {% if hero_slides | length > 1 %}data-hero-slider data-interval="{{ slider_interval_ms }}"{% endif %}>
         {% for slide in hero_slides %}
           <div class="hero-slide{% if loop.first %} is-active{% endif %}">
-            <img src="{{ url_for('static', filename=slide.path) }}"
+            <img src="{{ slide.path | asset_url }}"
                  alt="" aria-hidden="true" class="hero-slide-bg">
-            <img src="{{ url_for('static', filename=slide.path) }}"
+            <img src="{{ slide.path | asset_url }}"
                  alt="{{ slide.alt }}" class="hero-slide-fg">
           </div>
         {% endfor %}
@@ -118,7 +118,7 @@
              {% if hero_slides | length > 1 %}data-hero-slider data-interval="{{ slider_interval_ms }}"{% endif %}>
           {% if hero_slides %}
             {% for slide in hero_slides %}
-              <img src="{{ url_for('static', filename=slide.path) }}"
+              <img src="{{ slide.path | asset_url }}"
                    alt="{{ slide.alt }}"
                    class="hero-slide{% if loop.first %} is-active{% endif %}">
             {% endfor %}

@@ -1,11 +1,36 @@
-"""Shared SQLite connection management, schema initialization, and query helpers."""
+"""Shared database connection manager supporting Supabase PostgreSQL and local SQLite fallback.
 
+When ``DATABASE_URL`` is set to a ``postgres://`` or ``postgresql://`` URI (Render / Supabase),
+all queries automatically run against PostgreSQL with SSL, ``dict_row``, and parameterized
+placeholders. When unset, the app falls back cleanly to local SQLite for offline development.
+"""
+
+import re
 import sqlite3
 from pathlib import Path
 
 from flask import current_app, g
 
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+
+    HAS_PSYCOPG = True
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError, psycopg.IntegrityError)
+except ImportError:  # pragma: no cover
+    psycopg = None
+    dict_row = None
+    HAS_PSYCOPG = False
+    DB_INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+
 SCHEMA_FILE = Path(__file__).resolve().parent / "schema.sql"
+SCHEMA_PG_FILE = Path(__file__).resolve().parent / "schema_pg.sql"
+
+_PG_NOW_TS = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"
+_PG_NOW_DATE = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')"
+
+# Tables that do NOT have an `id` column (skip auto RETURNING id on INSERT).
+_TABLES_WITHOUT_ID = frozenset({"website_settings"})
 
 DEFAULT_SETTINGS = (
     ("site_name", "AWS Student Builder Group", "text", "Primary community brand name"),
@@ -174,61 +199,257 @@ DEFAULT_RESOURCES = (
 )
 
 
-def get_db() -> sqlite3.Connection:
-    """Return the request-scoped SQLite connection with foreign keys and Row factory enabled."""
+def is_postgres() -> bool:
+    """Return True when the active app is configured to use Supabase PostgreSQL."""
+    url = (current_app.config.get("DATABASE_URL") or "").strip()
+    return url.startswith(("postgresql://", "postgres://"))
+
+
+def _adapt_sql_for_pg(sql: str) -> tuple[str, bool]:
+    """Translate minor SQLite dialect idioms cleanly into PostgreSQL SQL.
+
+    Returns (adapted_sql, returns_id_automatically).
+    """
+    s = sql.strip()
+    upper = s.upper()
+
+    if upper == "BEGIN IMMEDIATE":
+        return "BEGIN", False
+
+    # Replace SQLite date/time functions cleanly with type-safe PostgreSQL expressions
+    s = re.sub(r"\bdatetime\s*\(\s*'now'\s*\)", _PG_NOW_TS, s, flags=re.IGNORECASE)
+    s = re.sub(r"\bdate\s*\(\s*'now'\s*\)", "CURRENT_DATE", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bdate\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)", r"NULLIF(\1, '')::date", s, flags=re.IGNORECASE)
+
+    # Replace SQLite `IS ?` with PostgreSQL null-safe equality
+    s = re.sub(r"\bIS\s+\?", "IS NOT DISTINCT FROM ?", s, flags=re.IGNORECASE)
+
+    # Replace `INSERT OR IGNORE INTO` -> `INSERT INTO ... ON CONFLICT DO NOTHING`
+    is_insert_ignore = False
+    if re.search(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\b", s, flags=re.IGNORECASE):
+        s = re.sub(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\b", "INSERT INTO", s, flags=re.IGNORECASE)
+        is_insert_ignore = True
+
+    # Convert positional `?` placeholders -> `%s` (skipping single-quoted string literals)
+    out = []
+    in_quote = False
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "'":
+            out.append(ch)
+            if in_quote and i + 1 < len(s) and s[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == "?" and not in_quote:
+            out.append("%s")
+        elif ch == "%" and not in_quote:
+            out.append("%%")
+        else:
+            out.append(ch)
+        i += 1
+    s = "".join(out)
+
+    if is_insert_ignore and "ON CONFLICT" not in s.upper():
+        s = s.rstrip(";") + " ON CONFLICT DO NOTHING"
+
+    # Append RETURNING id on normal INSERTs so .lastrowid works identically to SQLite
+    wants_returning_id = False
+    m_ins = re.match(r"^\s*INSERT\s+INTO\s+([A-Za-z_][A-Za-z0-9_]*)\b", s, flags=re.IGNORECASE)
+    if m_ins and not is_insert_ignore and "RETURNING " not in s.upper():
+        tbl = m_ins.group(1).lower()
+        if tbl not in _TABLES_WITHOUT_ID:
+            s = s.rstrip(";") + " RETURNING id"
+            wants_returning_id = True
+
+    return s, wants_returning_id
+
+
+class _PgRow(dict):
+    """Row compatible with both dict-key (row['col']) and positional index (row[0]) access."""
+
+    def __init__(self, data: dict):
+        super().__init__(data)
+        self._values = tuple(data.values())
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+class _PgCursorWrapper:
+    def __init__(self, cursor, lastrowid=None):
+        self._cursor = cursor
+        self.lastrowid = lastrowid
+
+    @property
+    def rowcount(self) -> int:
+        return self._cursor.rowcount
+
+    def fetchone(self):
+        row = self._cursor.fetchone()
+        return _PgRow(row) if isinstance(row, dict) else row
+
+    def fetchall(self):
+        rows = self._cursor.fetchall()
+        return [_PgRow(r) if isinstance(r, dict) else r for r in rows]
+
+
+class _PgConnectionWrapper:
+    """Thin psycopg connection wrapper matching the sqlite3 interface used across blueprints."""
+
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    def execute(self, sql: str, params=()):
+        pg_sql, wants_id = _adapt_sql_for_pg(sql)
+        cur = self._conn.cursor(row_factory=dict_row)
+        cur.execute(pg_sql, tuple(params) if params else None)
+        last_id = None
+        if wants_id:
+            fetched = cur.fetchone()
+            if fetched is not None:
+                last_id = fetched["id"] if isinstance(fetched, dict) else fetched[0]
+        return _PgCursorWrapper(cur, lastrowid=last_id)
+
+    def executemany(self, sql: str, seq_of_params):
+        pg_sql, _ = _adapt_sql_for_pg(sql)
+        # Strip RETURNING id for executemany
+        pg_sql = re.sub(r"\s+RETURNING\s+id\s*$", "", pg_sql, flags=re.IGNORECASE)
+        cur = self._conn.cursor()
+        cur.executemany(pg_sql, seq_of_params)
+        return cur
+
+    def executescript(self, script_sql: str):
+        cur = self._conn.cursor()
+        cur.execute(script_sql)
+        return cur
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+
+def _open_pg_connection(database_url: str) -> _PgConnectionWrapper:
+    if not HAS_PSYCOPG:
+        raise RuntimeError(
+            "DATABASE_URL points to PostgreSQL, but 'psycopg' is not installed. Run: pip install psycopg[binary]"
+        )
+    # Require SSL for Supabase / cloud Postgres unless explicitly disabled (e.g. localhost testing)
+    kwargs = {"connect_timeout": 10}
+    if "sslmode=" not in database_url and "localhost" not in database_url and "127.0.0.1" not in database_url:
+        kwargs["sslmode"] = "require"
+    # Disable server-side prepared statements for Supabase Transaction Pooler (port 6543) compatibility
+    kwargs["prepare_threshold"] = None
+    raw = psycopg.connect(database_url, **kwargs)
+    return _PgConnectionWrapper(raw)
+
+
+def get_db():
+    """Return the request-scoped DB connection (Supabase PostgreSQL or SQLite fallback)."""
     if "db" not in g:
-        db_path = Path(current_app.config["DATABASE_PATH"])
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(db_path, timeout=15.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA busy_timeout = 5000;")
-        conn.execute("PRAGMA foreign_keys = ON;")
-        conn.execute("PRAGMA journal_mode = WAL;")
-        g.db = conn
+        if is_postgres():
+            g.db = _open_pg_connection(current_app.config["DATABASE_URL"])
+        else:
+            db_path = Path(current_app.config["DATABASE_PATH"])
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(db_path, timeout=15.0)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout = 5000;")
+            conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA journal_mode = WAL;")
+            g.db = conn
     return g.db
 
 
 def close_db(_exc=None) -> None:
-    """Close the request-scoped database connection at teardown."""
+    """Close the request-scoped database connection cleanly at teardown."""
     conn = g.pop("db", None)
     if conn is not None:
-        conn.close()
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
-def query_all(sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+def query_all(sql: str, params: tuple = ()) -> list:
     """Execute a SELECT query and return all matching rows."""
     return get_db().execute(sql, params).fetchall()
 
 
-def query_one(sql: str, params: tuple = ()) -> sqlite3.Row | None:
+def query_one(sql: str, params: tuple = ()):
     """Execute a SELECT query and return the first row or None."""
     return get_db().execute(sql, params).fetchone()
 
 
-def execute_db(sql: str, params: tuple = ()) -> int:
-    """Execute a write query, commit, and return lastrowid."""
+def execute_db(sql: str, params: tuple = ()) -> int | None:
+    """Execute a write query, commit, and return inserted row ID (when applicable)."""
     conn = get_db()
     cursor = conn.execute(sql, params)
     conn.commit()
     return cursor.lastrowid
 
 
+def db_health_status() -> dict:
+    """Verify live database connectivity safely without leaking credentials."""
+    backend = "postgresql" if is_postgres() else "sqlite"
+    try:
+        row = query_one("SELECT 1 AS ok")
+        ok = bool(row and row["ok"] == 1)
+        return {"backend": backend, "ok": ok, "error": None if ok else "Unexpected query result"}
+    except Exception as exc:
+        current_app.logger.error("Database health check failed (%s): %s", backend, exc)
+        return {"backend": backend, "ok": False, "error": "Database connection failed"}
+
+
 def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
-    """Idempotently add a column to an existing table without altering existing rows."""
+    """Idempotently add a column to an existing SQLite table without altering existing rows."""
     cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
     if column not in cols:
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
-def init_db(app) -> None:
-    """Initialize upload/backup directories, apply idempotent schema migrations, and seed defaults."""
-    upload_root = Path(app.config["UPLOAD_ROOT"])
-    for subdir in app.config.get("UPLOAD_SUBDIRS", ()):
-        (upload_root / subdir).mkdir(parents=True, exist_ok=True)
-    Path(app.config["BACKUP_DIR"]).mkdir(parents=True, exist_ok=True)
-    Path(app.config["GENERATED_CERT_DIR"]).mkdir(parents=True, exist_ok=True)
-    Path(app.config["CERT_TEMP_DIR"]).mkdir(parents=True, exist_ok=True)
+def _seed_defaults(conn) -> None:
+    """Seed default website_settings (INSERT OR IGNORE) and AWS learning resources if empty."""
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO website_settings (setting_key, setting_value, value_type, description)
+        VALUES (?, ?, ?, ?)
+        """,
+        DEFAULT_SETTINGS,
+    )
+    resource_count = conn.execute("SELECT COUNT(*) FROM resources").fetchone()[0]
+    if resource_count == 0:
+        conn.executemany(
+            """
+            INSERT INTO resources
+                (title, category, resource_type, difficulty, description, url, is_featured, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            DEFAULT_RESOURCES,
+        )
+    conn.commit()
 
+
+def _init_postgres(app) -> None:
+    """Initialize Supabase PostgreSQL schema and seed defaults idempotently."""
+    with app.app_context():
+        conn = get_db()
+        conn.executescript(SCHEMA_PG_FILE.read_text(encoding="utf-8"))
+        conn.commit()
+        _seed_defaults(conn)
+
+
+def _init_sqlite(app) -> None:
+    """Initialize local SQLite schema, additive migrations, and seed defaults."""
     db_path = Path(app.config["DATABASE_PATH"])
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -253,7 +474,6 @@ def init_db(app) -> None:
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_members_code ON members (member_code) WHERE member_code != ''"
         )
-        # Backfill unique codes on any pre-existing applications/members cleanly
         for row in conn.execute(
             "SELECT id, created_at FROM founding_member_applications WHERE application_code IS NULL OR application_code = ''"
         ).fetchall():
@@ -282,7 +502,6 @@ def init_db(app) -> None:
                 "UPDATE members SET member_code = ? WHERE id = ?",
                 (f"SBG-{prefix}-{yr}-{next_num:04d}", row[0]),
             )
-        # Backfill application linkage & approved_at for previously approved founding members
         for app_row in conn.execute(
             "SELECT id, member_id, reviewed_at, created_at FROM founding_member_applications WHERE status = 'approved' AND member_id IS NOT NULL"
         ).fetchall():
@@ -318,7 +537,6 @@ def init_db(app) -> None:
             WHERE event_id IS NOT NULL AND recipient_email != '' AND status = 'issued'
             """
         )
-        # Widen category CHECK constraints idempotently for Phase 5 categories (preserves all rows).
         tpl_sql_row = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='certificate_templates'"
         ).fetchone()
@@ -416,7 +634,6 @@ def init_db(app) -> None:
             )
             conn.execute("PRAGMA foreign_keys = ON;")
 
-        # Populate missing image dimensions & default field configs for existing templates.
         from services.certificate_generator import default_field_config, get_image_dimensions
         import json as _json
         static_root = Path(app.config["STATIC_DIR"]).resolve()
@@ -424,6 +641,8 @@ def init_db(app) -> None:
             "SELECT id, file_path, category, width_px, height_px, field_config FROM certificate_templates"
         ).fetchall():
             tid, fpath, cat, wpx, hpx, fcfg = row
+            if fpath and str(fpath).startswith("sb:"):
+                continue
             abs_img = (static_root / fpath.lstrip("/")).resolve()
             if (not wpx or not hpx) and abs_img.is_file():
                 try:
@@ -440,22 +659,20 @@ def init_db(app) -> None:
                     "UPDATE certificate_templates SET field_config=? WHERE id=?",
                     (_json.dumps(cfg), tid),
                 )
-        conn.executemany(
-            """
-            INSERT OR IGNORE INTO website_settings (setting_key, setting_value, value_type, description)
-            VALUES (?, ?, ?, ?)
-            """,
-            DEFAULT_SETTINGS,
-        )
-        # Seed official AWS public learning links only when the resources table is completely empty.
-        resource_count = conn.execute("SELECT COUNT(*) FROM resources").fetchone()[0]
-        if resource_count == 0:
-            conn.executemany(
-                """
-                INSERT INTO resources
-                    (title, category, resource_type, difficulty, description, url, is_featured, sort_order)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                DEFAULT_RESOURCES,
-            )
-        conn.commit()
+        _seed_defaults(conn)
+
+
+def init_db(app) -> None:
+    """Initialize local asset dirs (for fallback) and idempotently prepare PostgreSQL or SQLite."""
+    upload_root = Path(app.config["UPLOAD_ROOT"])
+    for subdir in app.config.get("UPLOAD_SUBDIRS", ()):
+        (upload_root / subdir).mkdir(parents=True, exist_ok=True)
+    Path(app.config["BACKUP_DIR"]).mkdir(parents=True, exist_ok=True)
+    Path(app.config["GENERATED_CERT_DIR"]).mkdir(parents=True, exist_ok=True)
+    Path(app.config["CERT_TEMP_DIR"]).mkdir(parents=True, exist_ok=True)
+
+    url = (app.config.get("DATABASE_URL") or "").strip()
+    if url.startswith(("postgresql://", "postgres://")):
+        _init_postgres(app)
+    else:
+        _init_sqlite(app)

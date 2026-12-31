@@ -30,6 +30,18 @@ class Config:
 
     SECRET_KEY = _load_secret_key()
     DATA_DIR = DATA_DIR
+
+    # Supabase PostgreSQL (takes precedence whenever DATABASE_URL is set to postgres:// or postgresql://)
+    DATABASE_URL = (os.environ.get("DATABASE_URL") or "").strip()
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://") :]
+
+    # Supabase Storage (server-side only — never expose SERVICE_ROLE_KEY to templates/frontend)
+    SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+    SUPABASE_SERVICE_ROLE_KEY = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    SUPABASE_STORAGE_BUCKET = (os.environ.get("SUPABASE_STORAGE_BUCKET") or "sbg-media").strip()
+
+    # Local SQLite fallback (used only when DATABASE_URL is not configured)
     DATABASE_PATH = Path(os.environ.get("DATABASE_PATH", DATA_DIR / "sbg.db"))
     STATIC_DIR = BASE_DIR / "static"
     UPLOAD_ROOT = Path(os.environ.get("UPLOAD_ROOT", STATIC_DIR / "uploads"))

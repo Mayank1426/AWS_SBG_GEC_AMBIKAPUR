@@ -1,11 +1,10 @@
 """Events blueprint: listing, event details, and student registration."""
 
-import sqlite3
 from datetime import date
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from db import execute_db, query_all, query_one
+from db import DB_INTEGRITY_ERRORS, execute_db, query_all, query_one
 from routes.helpers import (
     BRANCH_CHOICES,
     YEAR_CHOICES,
@@ -152,7 +151,7 @@ def register_event(slug: str):
             (event["id"], full_name, email, phone, student_id, branch, year_of_study, expectation),
         )
         flash(f"You are registered for {event['title']}! We look forward to seeing you there.", "success")
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         flash("This email address is already registered for this event.", "info")
 
     return redirect(url_for("events.event_detail", slug=slug))

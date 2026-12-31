@@ -3,11 +3,10 @@
 import csv
 import io
 import math
-import sqlite3
 
 from flask import Response, flash, g, redirect, render_template, request, url_for
 
-from db import execute_db, get_db, query_all, query_one
+from db import DB_INTEGRITY_ERRORS, execute_db, get_db, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import log_activity, match_spreadsheet_col, parse_spreadsheet_rows
 from routes.helpers import (
@@ -152,7 +151,7 @@ def members_save(member_id: int):
             desc = f"Updated details for member {code_label} ({full_name})."
         log_activity(action, "members", desc)
         flash(f"Updated member {code_label} ({full_name}).", "success")
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         flash("That college email or enrollment number is already used by another member.", "error")
     return redirect(url_for("admin.members_list"))
 
@@ -272,7 +271,7 @@ def members_add():
             (code, full_name, email, personal_email, phone, student_id, branch, year_of_study, member_type),
         )
         conn.commit()
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         conn.rollback()
         flash("A member with that email or enrollment number already exists.", "error")
         return redirect(url_for("admin.members_list"))
@@ -367,7 +366,7 @@ def members_import_csv():
                 (code, full_name, email, personal_email, phone, student_id, branch, year_of_study, member_type),
             )
             added += 1
-        except sqlite3.IntegrityError:
+        except DB_INTEGRITY_ERRORS:
             skipped += 1
 
     conn.commit()
@@ -625,7 +624,7 @@ def applications_decide(app_id: int):
             (decision, notes, reviewer, member_id, app_id),
         )
         conn.commit()
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         conn.rollback()
         flash("Database constraint conflict detected while saving this decision. Transaction rolled back.", "error")
         return redirect(url_for("admin.applications_list"))

@@ -1,14 +1,14 @@
 """Admin Certificates routes: template management, coordinate configurator, preview, single & bulk PDF generation."""
 
 import json
-import sqlite3
 from datetime import date
 from pathlib import Path
 
 from flask import Response, current_app, flash, g, redirect, render_template, request, send_from_directory, url_for
 from werkzeug.utils import secure_filename
 
-from db import execute_db, get_db, query_all, query_one
+from db import DB_INTEGRITY_ERRORS, execute_db, get_db, query_all, query_one
+from services.storage import delete_object, fetch_bytes, is_supabase_path
 from routes.admin import admin_bp
 from routes.admin.common import (
     log_activity,
@@ -46,9 +46,12 @@ VALID_CATEGORIES = {k for k, _ in SUPPORTED_CATEGORIES}
 CHUNK_SIZE = 25
 
 
-def _template_abs_path(rel_path: str | None) -> Path | None:
+def _template_source(rel_path: str | None) -> Path | bytes | None:
+    """Load a certificate template either from Supabase Storage (bytes) or local static/ (Path)."""
     if not rel_path or not static_asset_exists(rel_path):
         return None
+    if is_supabase_path(rel_path):
+        return fetch_bytes(rel_path)
     static_root = Path(current_app.config["STATIC_DIR"]).resolve()
     candidate = (static_root / normalize_static_path(rel_path)).resolve()
     try:
@@ -56,6 +59,10 @@ def _template_abs_path(rel_path: str | None) -> Path | None:
     except ValueError:
         return None
     return candidate if candidate.is_file() else None
+
+
+def _template_abs_path(rel_path: str | None) -> Path | bytes | None:
+    return _template_source(rel_path)
 
 
 def _get_template_config(tpl_row) -> tuple[int, int, dict]:
@@ -231,8 +238,8 @@ def _issue_single_certificate(
                     actor,
                 ),
             )
-    except sqlite3.IntegrityError:
-        safe_delete_upload(rel_pdf)
+    except DB_INTEGRITY_ERRORS:
+        _safe_delete_generated_pdf(rel_pdf)
         return None, "Duplicate certificate constraint prevented issuance."
 
     return {
@@ -325,9 +332,11 @@ def certificates_list():
 
 
 def _safe_delete_generated_pdf(relative_path: str | None) -> bool:
-    """Delete a generated PDF strictly confined to static/generated_certificates/."""
+    """Delete a generated PDF from Supabase Storage or local static/generated_certificates/."""
     if not relative_path:
         return False
+    if is_supabase_path(relative_path):
+        return delete_object(relative_path)
     cleaned = relative_path.strip().lstrip("/").replace("\\", "/")
     if cleaned.startswith("static/"):
         cleaned = cleaned[len("static/") :]
@@ -597,6 +606,16 @@ def certificates_view(cert_id: int):
     if not cert or not static_asset_exists(cert["pdf_path"]):
         flash("No generated PDF file exists yet for this certificate.", "info")
         return redirect(url_for("admin.certificates_list"))
+    if is_supabase_path(cert["pdf_path"]):
+        pdf_bytes = fetch_bytes(cert["pdf_path"])
+        if not pdf_bytes:
+            flash("Certificate PDF could not be retrieved from cloud storage.", "info")
+            return redirect(url_for("admin.certificates_list"))
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{cert["certificate_id"]}.pdf"'},
+        )
     normalized = normalize_static_path(cert["pdf_path"])
     static_root = Path(current_app.config["STATIC_DIR"]).resolve()
     file_path = (static_root / normalized).resolve()
@@ -621,6 +640,18 @@ def certificates_download(cert_id: int):
     if not cert or not static_asset_exists(cert["pdf_path"]):
         flash("No generated PDF file exists yet for this certificate.", "info")
         return redirect(url_for("admin.certificates_list"))
+    safe_dl = f"{cert['certificate_id']}.pdf"
+    if is_supabase_path(cert["pdf_path"]):
+        pdf_bytes = fetch_bytes(cert["pdf_path"])
+        if not pdf_bytes:
+            flash("Certificate PDF could not be retrieved from cloud storage.", "info")
+            return redirect(url_for("admin.certificates_list"))
+        log_activity("certificate_downloaded", "certificates", f"Admin downloaded certificate {cert['certificate_id']}.")
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{safe_dl}"'},
+        )
     normalized = normalize_static_path(cert["pdf_path"])
     static_root = Path(current_app.config["STATIC_DIR"]).resolve()
     file_path = (static_root / normalized).resolve()
@@ -630,7 +661,6 @@ def certificates_download(cert_id: int):
         flash("Unsafe file path blocked.", "error")
         return redirect(url_for("admin.certificates_list"))
 
-    safe_dl = f"{cert['certificate_id']}.pdf"
     log_activity("certificate_downloaded", "certificates", f"Admin downloaded certificate {cert['certificate_id']}.")
     return send_from_directory(file_path.parent, file_path.name, as_attachment=True, download_name=safe_dl)
 
@@ -665,6 +695,10 @@ def certificate_template_upload():
         return redirect(url_for("admin.certificates_list"))
 
     abs_tpl = _template_abs_path(rel_path)
+    if not abs_tpl:
+        safe_delete_upload(rel_path)
+        flash("Template uploaded, but image bytes could not be read back to detect dimensions. Check Supabase Storage bucket access.", "error")
+        return redirect(url_for("admin.certificates_list"))
     w_px, h_px = get_image_dimensions(abs_tpl)
     init_cfg = default_field_config(w_px, h_px, category)
 
@@ -1043,7 +1077,7 @@ def certificate_bulk():
         generated: list[dict] = []
         skipped: list[dict] = []
         failed: list[dict] = []
-        zip_entries: list[tuple[str, Path]] = []
+        zip_entries: list[tuple[str, Path | bytes]] = []
         static_root = Path(current_app.config["STATIC_DIR"]).resolve()
         ev_title_default = f"{selected_event['title']} — {CATEGORY_LABELS.get(category, 'Certificate')}" if selected_event else ""
 
@@ -1100,9 +1134,14 @@ def certificate_bulk():
                         failed.append({"name": rec_name, "reason": err})
                 else:
                     generated.append(res)
-                    abs_pdf = (static_root / res["pdf_path"]).resolve()
                     safe_name = secure_filename(f"{res['certificate_id']}_{rec_name}.pdf") or f"{res['certificate_id']}.pdf"
-                    zip_entries.append((safe_name, abs_pdf))
+                    if is_supabase_path(res["pdf_path"]):
+                        pdf_data = fetch_bytes(res["pdf_path"])
+                        if pdf_data:
+                            zip_entries.append((safe_name, pdf_data))
+                    else:
+                        abs_pdf = (static_root / res["pdf_path"]).resolve()
+                        zip_entries.append((safe_name, abs_pdf))
 
         zip_filename = None
         if zip_entries:
@@ -1253,7 +1292,7 @@ def certificate_bulk_from_file():
     generated: list[dict] = []
     skipped: list[dict] = []
     failed: list[dict] = []
-    zip_entries: list[tuple[str, Path]] = []
+    zip_entries: list[tuple[str, Path | bytes]] = []
     static_root = Path(current_app.config["STATIC_DIR"]).resolve()
 
     for idx, cand in enumerate(candidates, start=1):
@@ -1335,9 +1374,14 @@ def certificate_bulk_from_file():
                 failed.append({"name": rec_name, "reason": err})
         else:
             generated.append(res)
-            abs_pdf = (static_root / res["pdf_path"]).resolve()
             safe_name = secure_filename(f"{res['certificate_id']}_{rec_name}.pdf") or f"{res['certificate_id']}.pdf"
-            zip_entries.append((safe_name, abs_pdf))
+            if is_supabase_path(res["pdf_path"]):
+                pdf_data = fetch_bytes(res["pdf_path"])
+                if pdf_data:
+                    zip_entries.append((safe_name, pdf_data))
+            else:
+                abs_pdf = (static_root / res["pdf_path"]).resolve()
+                zip_entries.append((safe_name, abs_pdf))
 
     zip_filename = None
     if zip_entries:

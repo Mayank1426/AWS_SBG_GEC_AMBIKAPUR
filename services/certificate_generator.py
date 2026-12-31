@@ -54,9 +54,12 @@ FIELD_DEFINITIONS = (
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-def get_image_dimensions(abs_path: Path) -> tuple[int, int]:
-    """Read pixel width & height from a real PNG/JPG template image."""
-    with Image.open(abs_path) as img:
+def get_image_dimensions(source: Path | bytes) -> tuple[int, int]:
+    """Read pixel width & height from a real PNG/JPG template path or raw bytes."""
+    if isinstance(source, (bytes, bytearray)):
+        with Image.open(io.BytesIO(source)) as img:
+            return int(img.width), int(img.height)
+    with Image.open(source) as img:
         return int(img.width), int(img.height)
 
 
@@ -327,18 +330,21 @@ def _fit_font_size(text: str, font_name: str, desired_pt: float, max_width_pt: f
     return size
 
 
-def render_certificate_pdf(template_abs_path: Path, field_config: dict, values: dict[str, str]) -> bytes:
+def render_certificate_pdf(template_source: Path | bytes, field_config: dict, values: dict[str, str]) -> bytes:
     """Render a PDF certificate onto the exact original template image without altering it.
 
-    Page dimensions match A4 landscape width (841.89 pt) while preserving the
-    original template's exact aspect ratio so there is zero stretching or cropping.
-    Coordinates in field_config are in top-left image pixels and are mapped
-    accurately to ReportLab's bottom-left PDF coordinate space.
+    Accepts either a local filesystem Path or raw template image bytes (e.g. from Supabase Storage).
+    Page dimensions match A4 landscape width (841.89 pt) while preserving the original aspect ratio.
     """
-    if not template_abs_path.is_file():
-        raise FileNotFoundError(f"Template file not found: {template_abs_path}")
+    if isinstance(template_source, (bytes, bytearray)):
+        img_reader_src = io.BytesIO(template_source)
+        img_w, img_h = get_image_dimensions(bytes(template_source))
+    else:
+        if not template_source.is_file():
+            raise FileNotFoundError(f"Template file not found: {template_source}")
+        img_reader_src = str(template_source)
+        img_w, img_h = get_image_dimensions(template_source)
 
-    img_w, img_h = get_image_dimensions(template_abs_path)
     page_w = 841.89  # A4 landscape width in points
     page_h = page_w * (img_h / img_w)
     scale_x = page_w / img_w
@@ -350,7 +356,7 @@ def render_certificate_pdf(template_abs_path: Path, field_config: dict, values: 
 
     # Draw original template full-bleed without modification.
     pdf.drawImage(
-        ImageReader(str(template_abs_path)),
+        ImageReader(img_reader_src),
         0,
         0,
         width=page_w,
@@ -429,24 +435,36 @@ def render_certificate_pdf(template_abs_path: Path, field_config: dict, values: 
 
 
 def save_generated_pdf(pdf_bytes: bytes, cert_id: str, output_dir: Path) -> str:
-    """Persist generated PDF safely under static/generated_certificates/ and return relative static path."""
-    output_dir.mkdir(parents=True, exist_ok=True)
+    """Persist generated PDF to Supabase Storage (when enabled) or local static/generated_certificates/."""
+    from services.storage import is_supabase_storage_enabled, upload_bytes
+
     safe_code = re.sub(r"[^A-Za-z0-9_\-]", "", cert_id)
     filename = f"{safe_code}_{uuid.uuid4().hex[:8]}.pdf"
+    rel_key = f"generated_certificates/{filename}"
+
+    if is_supabase_storage_enabled():
+        sb_ref, sb_err = upload_bytes(rel_key, pdf_bytes, content_type="application/pdf")
+        if sb_err:
+            raise RuntimeError(sb_err)
+        return sb_ref
+
+    output_dir.mkdir(parents=True, exist_ok=True)
     dest = (output_dir / filename).resolve()
     dest.relative_to(output_dir.resolve())
     dest.write_bytes(pdf_bytes)
-    return f"generated_certificates/{filename}"
+    return rel_key
 
 
-def create_batch_zip(pdf_entries: list[tuple[str, Path]], temp_dir: Path) -> str:
-    """Bundle generated PDF files into a temporary ZIP archive and return its filename."""
+def create_batch_zip(pdf_entries: list[tuple[str, Path | bytes]], temp_dir: Path) -> str:
+    """Bundle generated PDF files (Paths or raw bytes) into a temporary ZIP archive."""
     temp_dir.mkdir(parents=True, exist_ok=True)
     zip_name = f"certificates_batch_{uuid.uuid4().hex[:12]}.zip"
     zip_path = (temp_dir / zip_name).resolve()
     zip_path.relative_to(temp_dir.resolve())
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for arc_name, abs_pdf in pdf_entries:
-            if abs_pdf.is_file():
-                zf.write(abs_pdf, arcname=arc_name)
+        for arc_name, src in pdf_entries:
+            if isinstance(src, (bytes, bytearray)):
+                zf.writestr(arc_name, bytes(src))
+            elif src.is_file():
+                zf.write(src, arcname=arc_name)
     return zip_name

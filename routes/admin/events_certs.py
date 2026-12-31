@@ -2,11 +2,10 @@
 
 import csv
 import io
-import sqlite3
 
 from flask import Response, flash, redirect, render_template, request, url_for
 
-from db import execute_db, get_db, query_all, query_one
+from db import DB_INTEGRITY_ERRORS, execute_db, get_db, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import (
     get_media_choices,
@@ -269,7 +268,7 @@ def events_import_attendees(event_id: int | None = None):
                 (target_id, full_name, email, phone, student_id, branch, year_of_study, import_status),
             )
             added += 1
-        except sqlite3.IntegrityError:
+        except DB_INTEGRITY_ERRORS:
             skipped += 1
 
     conn.commit()
@@ -343,7 +342,7 @@ def events_registration_edit(event_id: int, reg_id: int):
         )
         log_activity("event_registration_updated", "events", f"Updated participant '{full_name}' (#{reg_id}) in event #{event_id}.")
         flash(f"Updated participant '{full_name}'.", "success")
-    except sqlite3.IntegrityError:
+    except DB_INTEGRITY_ERRORS:
         flash("Another participant in this event already uses that email address.", "error")
     return redirect(dest)
 

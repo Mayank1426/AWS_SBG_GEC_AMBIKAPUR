@@ -13,6 +13,7 @@ from werkzeug.utils import secure_filename
 
 from db import execute_db, query_all, query_one
 from security import get_client_ip
+from services.storage import delete_object, is_supabase_path, is_supabase_storage_enabled, upload_bytes
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -107,6 +108,17 @@ def save_uploaded_file(file_storage, subdir: str, allowed_exts: frozenset[str], 
         return None, "Uploaded file content does not match a valid supported format."
 
     unique_name = f"{uuid.uuid4().hex}.{ext}"
+    object_rel = f"uploads/{subdir}/{unique_name}"
+
+    if is_supabase_storage_enabled():
+        file_storage.stream.seek(0)
+        raw_bytes = file_storage.stream.read()
+        content_type = mimetype or ("image/png" if ext == "png" else "image/jpeg")
+        sb_ref, sb_err = upload_bytes(object_rel, raw_bytes, content_type=content_type)
+        if sb_err:
+            return None, sb_err
+        return sb_ref, None
+
     upload_root = Path(current_app.config["UPLOAD_ROOT"]).resolve()
     dest_dir = (upload_root / subdir).resolve()
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -119,13 +131,15 @@ def save_uploaded_file(file_storage, subdir: str, allowed_exts: frozenset[str], 
         return None, "Unsafe upload path rejected."
 
     file_storage.save(dest_path)
-    return f"uploads/{subdir}/{unique_name}", None
+    return object_rel, None
 
 
 def safe_delete_upload(relative_path: str | None) -> bool:
-    """Safely delete a file only if it resolves strictly inside static/uploads/."""
+    """Safely delete an uploaded asset from Supabase Storage or local static/uploads/."""
     if not relative_path:
         return False
+    if is_supabase_path(relative_path):
+        return delete_object(relative_path)
     cleaned = relative_path.strip().lstrip("/").replace("\\", "/")
     if cleaned.startswith("static/"):
         cleaned = cleaned[len("static/") :]

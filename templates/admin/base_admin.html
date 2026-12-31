@@ -186,9 +186,9 @@
       <main class="admin-content">
         {% if is_ephemeral_storage %}
           <div class="info-box info-box-amber" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <span><strong>Temporary Storage Notice:</strong> This host is running without a persistent disk, so SQLite changes &amp; uploads reset when the server restarts or redeploys. Download backups regularly or attach a Persistent Disk at <code>/var/data</code> (<code>DATA_DIR=/var/data/app_data</code>).</span>
+            <span><strong>Temporary Storage Notice:</strong> Active backend: <code>{{ db_backend }}</code> / <code>{{ storage_backend }}</code>. Set <code>DATABASE_URL</code>, <code>SUPABASE_URL</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code>, and <code>SUPABASE_STORAGE_BUCKET</code> in Render Environment for permanent Supabase cloud storage.</span>
             {% if has_permission(current_admin, 'manage_backups') %}
-              <a href="{{ url_for('admin.backup_page') }}" class="btn btn-outline btn-xs">Backup &amp; Restore</a>
+              <a href="{{ url_for('admin.backup_page') }}" class="btn btn-outline btn-xs">Backup &amp; Export</a>
             {% endif %}
           </div>
         {% endif %}

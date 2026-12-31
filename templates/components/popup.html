@@ -64,7 +64,7 @@
 
     {% if p_img and (p_img | asset_exists) %}
       <div class="sbg-popup-media">
-        <img src="{{ url_for('static', filename=(p_img | asset_path)) }}" alt="{{ p_title or 'Announcement' }}">
+        <img src="{{ p_img | asset_url }}" alt="{{ p_title or 'Announcement' }}">
       </div>
     {% endif %}
 

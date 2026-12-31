@@ -89,7 +89,7 @@
               <td>
                 <div style="display:flex;align-items:center;gap:10px;">
                   {% if t.photo_path and (t.photo_path | asset_exists) %}
-                    <img src="{{ url_for('static', filename=(t.photo_path | asset_path)) }}" class="admin-avatar-thumb" alt="{{ t.full_name }}">
+                    <img src="{{ t.photo_path | asset_url }}" class="admin-avatar-thumb" alt="{{ t.full_name }}">
                   {% endif %}
                   <div><strong>{{ t.full_name }}</strong><div style="font-size:0.74rem;color:var(--text-muted);">{{ t.department }}</div></div>
                 </div>
