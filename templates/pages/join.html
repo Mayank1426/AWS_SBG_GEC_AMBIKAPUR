@@ -51,8 +51,14 @@
               Open Founding Member Google Form {{ icon('external') }}
             </a>
             <p class="form-hint" style="margin-top:14px;">
-              Opens in a new tab. Once verified by our admin team, approved students are added to the Founding Members directory and become eligible for their certificate.
+              Opens in a new tab. Once verified by our admin team, approved students are added to the Founding Members directory.
             </p>
+            <div class="info-box" style="margin-top:16px;text-align:left;">
+              <strong>{{ icon('clock') }} Certificate Timeline:</strong>
+              After applying, your Founding Member certificate will be available to view and download on the
+              <a href="{{ url_for('certificates.portal') }}" style="color:var(--purple-600);font-weight:700;">Certificate Portal</a>
+              within <strong>12 hours</strong>.
+            </div>
           </div>
         {% else %}
           <div class="info-box info-box-amber" style="text-align:center;padding:22px;">
@@ -85,19 +91,15 @@
           </div>
           <div class="step-item">
             <span class="step-num">2</span>
-            <div><strong>Assigned Pending Status</strong><span>A unique Application ID is generated and stored securely in SQLite.</span></div>
+            <div><strong>Admin Verification</strong><span>Our admin team reviews and verifies your submitted application details.</span></div>
           </div>
           <div class="step-item">
             <span class="step-num">3</span>
-            <div><strong>Admin Review</strong><span>Authorized Admin or Super Admin reviews and approves or rejects your submission.</span></div>
-          </div>
-          <div class="step-item">
-            <span class="step-num">4</span>
             <div><strong>Unique Founding Member ID</strong><span>Approved students are added to the Founding Members directory with an immutable Member ID.</span></div>
           </div>
           <div class="step-item">
-            <span class="step-num">5</span>
-            <div><strong>Certificate Ready (Phase 5)</strong><span>Approved Founding Members become eligible for automated certificate generation in the next phase.</span></div>
+            <span class="step-num">4</span>
+            <div><strong>Certificate Available Within 12 Hours</strong><span>After applying, your Founding Member certificate will be available to view and download on the Certificate Portal within 12 hours.</span></div>
           </div>
         </div>
       </div>
