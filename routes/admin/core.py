@@ -5,7 +5,15 @@ from flask import flash, g, make_response, redirect, render_template, request, s
 from db import execute_db, query_all, query_one
 from routes.admin import admin_bp
 from routes.admin.common import log_activity, upsert_settings
-from routes.helpers import clean_form_text, get_raw_visits, get_site_settings, get_total_visits, get_unique_founding_cert_count
+from routes.helpers import (
+    clean_form_text,
+    get_dummy_visits,
+    get_raw_visits,
+    get_site_settings,
+    get_total_visits,
+    get_unique_founding_cert_count,
+    get_visitor_count_mode,
+)
 from security import (
     clear_failed_logins,
     generate_csrf_token,
@@ -119,23 +127,48 @@ def toggle_public_visitors():
     return redirect(url_for("admin.dashboard"))
 
 
+@admin_bp.route("/visitors/mode", methods=("POST",))
+@permission_required("manage_content")
+def set_visitor_mode():
+    mode = clean_form_text(request.form, "mode", 16).lower()
+    if mode not in ("actual", "dummy"):
+        flash("Invalid visitor counter mode.", "error")
+        return redirect(url_for("admin.dashboard"))
+    upsert_settings({"visitor_count_mode": mode})
+    if mode == "actual":
+        actual = get_raw_visits()
+        log_activity("visitors_mode_changed", "content", f"Switched Total Visitors display to ACTUAL count ({actual:,}).")
+        flash(f"Now showing ACTUAL visitor count ({actual:,}). It updates automatically as new users visit.", "success")
+    else:
+        dummy = get_dummy_visits()
+        log_activity("visitors_mode_changed", "content", f"Switched Total Visitors display to DUMMY count ({dummy:,}).")
+        flash(f"Now showing DUMMY visitor count ({dummy:,}). Your actual count is still safely tracked.", "success")
+    return redirect(url_for("admin.dashboard"))
+
+
 @admin_bp.route("/visitors/set", methods=("POST",))
 @permission_required("manage_content")
 def set_visitor_count():
     raw_input = clean_form_text(request.form, "visitor_count", 20).replace(",", "").strip()
     if not raw_input.isdigit():
-        flash("Please enter a valid whole number (0 or higher) for the visitor count.", "error")
+        flash("Please enter a valid whole number (0 or higher) for the dummy visitor count.", "error")
         return redirect(url_for("admin.dashboard"))
     target = max(0, min(999_999_999, int(raw_input)))
     recorded = get_raw_visits()
     offset = target - recorded
-    upsert_settings({"visitor_count_offset": str(offset)})
+    upsert_settings({
+        "visitor_count_offset": str(offset),
+        "visitor_count_mode": "dummy",
+    })
     log_activity(
         "visitors_count_set",
         "content",
-        f"Manually set Total Visitors count to {target:,} (recorded={recorded:,}, offset={offset:+,}).",
+        f"Set DUMMY Total Visitors count to {target:,} and activated dummy mode (actual={recorded:,}, offset={offset:+,}).",
     )
-    flash(f"Total Visitors count set to {target:,}. New visits will continue counting up from {target:,}.", "success")
+    flash(
+        f"Dummy count set to {target:,} and activated. Actual count ({recorded:,}) is still tracked separately.",
+        "success",
+    )
     return redirect(url_for("admin.dashboard"))
 
 
@@ -145,12 +178,18 @@ def dashboard():
     from datetime import datetime, timezone
 
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    total_visits = get_total_visits()
+    actual_visits = get_raw_visits()
+    dummy_visits = get_dummy_visits()
+    visitor_mode = get_visitor_count_mode()
+    total_visits = dummy_visits if visitor_mode == "dummy" else actual_visits
     today_visits = query_one("SELECT COALESCE(visits, 0) AS c FROM daily_visits WHERE visit_date = ?", (today_iso,))
     total_cert_downloads = query_one("SELECT COALESCE(SUM(download_count), 0) AS c FROM certificates")["c"]
 
     stats = {
         "total_visits": total_visits,
+        "actual_visits": actual_visits,
+        "dummy_visits": dummy_visits,
+        "visitor_mode": visitor_mode,
         "today_visits": today_visits["c"] if today_visits else 0,
         "total_cert_downloads": total_cert_downloads,
         "total_members": query_one("SELECT COUNT(*) AS c FROM members")["c"],

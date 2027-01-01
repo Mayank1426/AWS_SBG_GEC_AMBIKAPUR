@@ -115,13 +115,22 @@ def get_unique_founding_cert_count() -> int:
 
 
 def get_raw_visits() -> int:
-    """Return raw recorded public website visits from daily_visits (without manual offset)."""
+    """Return actual recorded public website visits from daily_visits."""
     row = query_one("SELECT COALESCE(SUM(visits), 0) AS total FROM daily_visits")
     return int(row["total"]) if row and row["total"] is not None else 0
 
 
-def get_total_visits() -> int:
-    """Return total website visits including any admin-configured manual offset."""
+def get_visitor_count_mode() -> str:
+    """Return active visitor counter display mode: 'actual' or 'dummy'."""
+    row = query_one(
+        "SELECT setting_value FROM website_settings WHERE setting_key = 'visitor_count_mode'"
+    )
+    mode = (row["setting_value"] if row else "actual").strip().lower()
+    return "dummy" if mode == "dummy" else "actual"
+
+
+def get_dummy_visits() -> int:
+    """Return dummy visitor count (raw recorded visits + admin-configured offset)."""
     raw = get_raw_visits()
     offset_row = query_one(
         "SELECT setting_value FROM website_settings WHERE setting_key = 'visitor_count_offset'"
@@ -131,6 +140,13 @@ def get_total_visits() -> int:
     except (ValueError, TypeError):
         offset = 0
     return max(0, raw + offset)
+
+
+def get_total_visits() -> int:
+    """Return public visitor count according to admin mode ('actual' or 'dummy')."""
+    if get_visitor_count_mode() == "dummy":
+        return get_dummy_visits()
+    return get_raw_visits()
 
 
 def get_community_stats() -> dict:

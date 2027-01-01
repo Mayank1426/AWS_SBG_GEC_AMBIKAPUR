@@ -21,7 +21,7 @@
 
 {# Live Database Statistics #}
 <section class="admin-stats-grid" aria-label="Database statistics">
-  {{ admin_stat(stats.total_visits, 'Total User Visits (Today: ' ~ stats.today_visits ~ ')', 'eye', 'blue') }}
+  {{ admin_stat(stats.actual_visits, 'Actual User Visits (Today: ' ~ stats.today_visits ~ ')', 'eye', 'blue') }}
   {{ admin_stat(stats.total_cert_downloads, 'Certificate Downloads', 'download', 'green') }}
   {{ admin_stat(stats.total_members, 'Total Members', 'users', 'purple') }}
   {{ admin_stat(stats.founding_members, 'Founding Members', 'shield-check', 'blue') }}
@@ -105,28 +105,21 @@
           {% endif %}
         </dd>
       </div>
-      <div class="detail-item" style="grid-column:1 / -1;background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-        <div>
-          <dt style="color:rgba(235,232,255,0.7);">Public Total Visitors Counter</dt>
-          <dd style="color:#fff;display:flex;align-items:center;gap:8px;margin-top:2px;">
-            <span>{{ '{:,}'.format(stats.total_visits) }}</span>
-            <span class="badge {% if site.get('show_total_visitors', '1') == '1' %}badge-green{% else %}badge-slate{% endif %}">
-              {{ 'Public' if site.get('show_total_visitors', '1') == '1' else 'Hidden' }}
-            </span>
-          </dd>
-        </div>
-        {% if has_permission(current_admin, 'manage_content') %}
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <form method="post" action="{{ url_for('admin.set_visitor_count') }}" style="display:flex;align-items:center;gap:6px;margin:0;">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="number" name="visitor_count" min="0" max="999999999" required
-                     value="{{ stats.total_visits }}" aria-label="Set starting total visitor count"
-                     class="form-control"
-                     style="width:120px;height:30px;padding:4px 8px;font-size:0.8rem;background:rgba(255,255,255,0.95);color:#1e1b4b;border-color:rgba(255,255,255,0.4);">
-              <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.95);color:#1e1b4b;white-space:nowrap;">
-                {{ icon('check-circle') }} Set Count
-              </button>
-            </form>
+      <div class="detail-item" style="grid-column:1 / -1;background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.12);display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <dt style="color:rgba(235,232,255,0.7);">Public Total Visitors Counter</dt>
+            <dd style="color:#fff;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px;">
+              <span>{{ '{:,}'.format(stats.total_visits) }}</span>
+              <span class="badge {% if site.get('show_total_visitors', '1') == '1' %}badge-green{% else %}badge-slate{% endif %}">
+                {{ 'Public' if site.get('show_total_visitors', '1') == '1' else 'Hidden' }}
+              </span>
+              <span class="badge {% if stats.visitor_mode == 'actual' %}badge-blue{% else %}badge-amber{% endif %}">
+                {{ 'Mode: Actual' if stats.visitor_mode == 'actual' else 'Mode: Dummy' }}
+              </span>
+            </dd>
+          </div>
+          {% if has_permission(current_admin, 'manage_content') %}
             <form method="post" action="{{ url_for('admin.toggle_public_visitors') }}" style="margin:0;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               {% if site.get('show_total_visitors', '1') == '1' %}
@@ -140,6 +133,38 @@
                   {{ icon('eye') }} Show Publicly
                 </button>
               {% endif %}
+            </form>
+          {% endif %}
+        </div>
+
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:0.78rem;color:rgba(235,232,255,0.88);">
+          <span>Actual Count: <strong style="color:#fff;">{{ '{:,}'.format(stats.actual_visits) }}</strong> <span style="opacity:0.75;">(auto-updates on new visits)</span></span>
+          <span>Dummy Count: <strong style="color:#fff;">{{ '{:,}'.format(stats.dummy_visits) }}</strong></span>
+        </div>
+
+        {% if has_permission(current_admin, 'manage_content') %}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <form method="post" action="{{ url_for('admin.set_visitor_mode') }}" style="display:flex;align-items:center;gap:6px;margin:0;flex-wrap:wrap;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" name="mode" value="actual" class="btn btn-xs"
+                      style="{% if stats.visitor_mode == 'actual' %}background:#22c55e;color:#fff;border:1px solid #22c55e;{% else %}background:rgba(255,255,255,0.9);color:#1e1b4b;border:1px solid rgba(255,255,255,0.5);{% endif %}">
+                Show Actual Count
+              </button>
+              <button type="submit" name="mode" value="dummy" class="btn btn-xs"
+                      style="{% if stats.visitor_mode == 'dummy' %}background:#f59e0b;color:#111827;border:1px solid #f59e0b;{% else %}background:rgba(255,255,255,0.9);color:#1e1b4b;border:1px solid rgba(255,255,255,0.5);{% endif %}">
+                Show Dummy Count
+              </button>
+            </form>
+
+            <form method="post" action="{{ url_for('admin.set_visitor_count') }}" style="display:flex;align-items:center;gap:6px;margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="number" name="visitor_count" min="0" max="999999999" required
+                     value="{{ stats.dummy_visits }}" aria-label="Set dummy visitor count"
+                     class="form-control"
+                     style="width:120px;height:30px;padding:4px 8px;font-size:0.8rem;background:rgba(255,255,255,0.95);color:#1e1b4b;border-color:rgba(255,255,255,0.4);">
+              <button type="submit" class="btn btn-outline btn-xs" style="background:rgba(255,255,255,0.95);color:#1e1b4b;white-space:nowrap;">
+                {{ icon('check-circle') }} Set Dummy Count
+              </button>
             </form>
           </div>
         {% endif %}
