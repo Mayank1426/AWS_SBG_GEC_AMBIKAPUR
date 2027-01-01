@@ -166,7 +166,7 @@ def get_community_stats() -> dict:
         SELECT m.full_name, m.branch, m.year_of_study, l.points, l.events_attended
         FROM leaderboard l
         JOIN members m ON m.id = l.member_id
-        WHERE m.status = 'active' AND l.is_visible = 1
+        WHERE m.status = 'active' AND m.is_deleted = 0 AND l.is_visible = 1
         ORDER BY l.points DESC, l.events_attended DESC, m.full_name ASC
         LIMIT 1
         """
@@ -189,7 +189,7 @@ def get_leaderboard_entries(limit: int | None = None) -> list:
                l.points, l.events_attended, l.badges_count, l.contributions_note
         FROM leaderboard l
         JOIN members m ON m.id = l.member_id
-        WHERE m.status = 'active' AND l.is_visible = 1
+        WHERE m.status = 'active' AND m.is_deleted = 0 AND l.is_visible = 1
         ORDER BY l.points DESC, l.events_attended DESC, m.full_name ASC
     """
     params: tuple = ()

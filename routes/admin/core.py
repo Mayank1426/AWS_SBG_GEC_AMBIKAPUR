@@ -192,7 +192,7 @@ def dashboard():
         "visitor_mode": visitor_mode,
         "today_visits": today_visits["c"] if today_visits else 0,
         "total_cert_downloads": total_cert_downloads,
-        "total_members": query_one("SELECT COUNT(*) AS c FROM members")["c"],
+        "total_members": query_one("SELECT COUNT(*) AS c FROM members WHERE is_deleted = 0")["c"],
         "founding_members": get_unique_founding_cert_count(),
         "pending_apps": query_one("SELECT COUNT(*) AS c FROM founding_member_applications WHERE status = 'pending'")["c"],
         "total_events": query_one("SELECT COUNT(*) AS c FROM events")["c"],

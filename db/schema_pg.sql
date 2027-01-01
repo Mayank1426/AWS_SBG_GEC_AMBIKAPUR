@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS members (
                    CHECK (member_type IN ('founding', 'community')),
     status         TEXT NOT NULL DEFAULT 'active'
                    CHECK (status IN ('active', 'inactive', 'alumni')),
+    is_deleted     INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+    deleted_at     TEXT,
     avatar_path    TEXT DEFAULT '',
     bio            TEXT DEFAULT '',
     linkedin_url   TEXT DEFAULT '',

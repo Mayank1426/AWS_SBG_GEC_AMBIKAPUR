@@ -466,6 +466,8 @@ def _init_postgres(app) -> None:
             "ALTER TABLE team_members ADD COLUMN IF NOT EXISTS ring_direction TEXT DEFAULT 'normal'",
             "ALTER TABLE founding_member_applications ADD COLUMN IF NOT EXISTS college_name TEXT DEFAULT ''",
             "ALTER TABLE members ADD COLUMN IF NOT EXISTS college_name TEXT DEFAULT ''",
+            "ALTER TABLE members ADD COLUMN IF NOT EXISTS is_deleted INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE members ADD COLUMN IF NOT EXISTS deleted_at TEXT",
         ):
             conn.execute(col_sql)
         conn.commit()
@@ -499,6 +501,8 @@ def _init_sqlite(app) -> None:
         _ensure_column(conn, "members", "member_code", "TEXT DEFAULT ''")
         _ensure_column(conn, "members", "personal_email", "TEXT DEFAULT ''")
         _ensure_column(conn, "members", "college_name", "TEXT DEFAULT ''")
+        _ensure_column(conn, "members", "is_deleted", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "members", "deleted_at", "TEXT")
         _ensure_column(conn, "members", "application_id", "INTEGER REFERENCES founding_member_applications (id) ON DELETE SET NULL")
         _ensure_column(conn, "members", "approved_at", "TEXT")
         conn.execute(

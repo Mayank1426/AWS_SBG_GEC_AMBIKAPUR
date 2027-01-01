@@ -47,7 +47,7 @@ def members_list(member_id: int | None = None):
                 ORDER BY c.id DESC LIMIT 1) AS fm_cert_code
         FROM members m
         LEFT JOIN founding_member_applications a ON a.id = m.application_id
-        WHERE 1=1
+        WHERE m.is_deleted = 0
     """
     params: list = []
     if q:
@@ -81,14 +81,25 @@ def members_list(member_id: int | None = None):
         """,
         (member_id,),
     ) if member_id else None
+    trashed_members = query_all(
+        """
+        SELECT m.*, a.application_code
+        FROM members m
+        LEFT JOIN founding_member_applications a ON a.id = m.application_id
+        WHERE m.is_deleted = 1
+        ORDER BY m.deleted_at DESC, m.id DESC
+        """
+    )
     counts = {
-        "all": query_one("SELECT COUNT(*) AS c FROM members")["c"],
-        "founding": query_one("SELECT COUNT(*) AS c FROM members WHERE member_type = 'founding'")["c"],
-        "community": query_one("SELECT COUNT(*) AS c FROM members WHERE member_type = 'community'")["c"],
+        "all": query_one("SELECT COUNT(*) AS c FROM members WHERE is_deleted = 0")["c"],
+        "founding": query_one("SELECT COUNT(*) AS c FROM members WHERE member_type = 'founding' AND is_deleted = 0")["c"],
+        "community": query_one("SELECT COUNT(*) AS c FROM members WHERE member_type = 'community' AND is_deleted = 0")["c"],
+        "trash": len(trashed_members),
     }
     return render_template(
         "admin/members.html",
         members=members,
+        trashed_members=trashed_members,
         counts=counts,
         branches=BRANCH_CHOICES,
         years=YEAR_CHOICES,
@@ -168,6 +179,7 @@ def members_export():
                m.approved_at, m.joined_at
         FROM members m
         LEFT JOIN founding_member_applications a ON a.id = m.application_id
+        WHERE m.is_deleted = 0
         ORDER BY m.id ASC
         """
     )
@@ -251,7 +263,7 @@ def members_add():
         if student_id:
             existing = conn.execute(
                 """
-                SELECT id, member_code FROM members
+                SELECT id, member_code, is_deleted FROM members
                 WHERE LOWER(TRIM(email)) = ?
                    OR (student_id IS NOT NULL AND UPPER(REPLACE(TRIM(student_id), ' ', '')) = ?)
                 LIMIT 1
@@ -260,12 +272,18 @@ def members_add():
             ).fetchone()
         else:
             existing = conn.execute(
-                "SELECT id, member_code FROM members WHERE LOWER(TRIM(email)) = ? LIMIT 1",
+                "SELECT id, member_code, is_deleted FROM members WHERE LOWER(TRIM(email)) = ? LIMIT 1",
                 (email,),
             ).fetchone()
         if existing:
             conn.rollback()
-            flash(f"Member already exists ({existing['member_code'] or existing['id']}). Duplicate blocked.", "info")
+            if existing["is_deleted"]:
+                flash(
+                    f"Member {existing['member_code'] or existing['id']} already exists in Trash. Restore them from the Trash container below.",
+                    "info",
+                )
+            else:
+                flash(f"Member already exists ({existing['member_code'] or existing['id']}). Duplicate blocked.", "info")
             return redirect(url_for("admin.members_list"))
 
         code = generate_member_code(conn, member_type)
@@ -405,6 +423,23 @@ def members_import_csv():
     return redirect(url_for("admin.members_list"))
 
 
+@admin_bp.route("/members/<int:member_id>/delete", methods=("POST",))
+@permission_required("manage_members")
+def members_delete(member_id: int):
+    row = query_one("SELECT full_name, member_code FROM members WHERE id = ? AND is_deleted = 0", (member_id,))
+    if not row:
+        flash("Member not found or already in Trash.", "info")
+        return redirect(url_for("admin.members_list"))
+    execute_db(
+        "UPDATE members SET is_deleted = 1, deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?",
+        (member_id,),
+    )
+    label = row["member_code"] or f"#{member_id}"
+    log_activity("member_trashed", "members", f"Moved member {label} ({row['full_name']}) to Trash.")
+    flash(f"Moved {row['full_name']} ({label}) to Trash. You can restore anytime from Trash.", "info")
+    return redirect(url_for("admin.members_list"))
+
+
 @admin_bp.route("/members/bulk-delete", methods=("POST",))
 @permission_required("manage_members")
 def members_bulk_delete():
@@ -412,17 +447,100 @@ def members_bulk_delete():
     dest = url_for("admin.certificate_bulk", category="founding_member") if return_to == "bulk" else url_for("admin.members_list")
     ids = [int(x) for x in request.form.getlist("member_ids") if x.isdigit()]
     if not ids:
-        flash("Select at least one member to delete.", "info")
+        flash("Select at least one member to move to Trash.", "info")
         return redirect(dest)
 
     placeholders = ",".join("?" for _ in ids)
     conn = get_db()
-    cur = conn.execute(f"DELETE FROM members WHERE id IN ({placeholders})", tuple(ids))
-    deleted_count = cur.rowcount
+    cur = conn.execute(
+        f"UPDATE members SET is_deleted = 1, deleted_at = datetime('now'), updated_at = datetime('now') WHERE is_deleted = 0 AND id IN ({placeholders})",
+        tuple(ids),
+    )
+    trashed_count = cur.rowcount
     conn.commit()
-    log_activity("members_bulk_deleted", "members", f"Deleted {deleted_count} selected member record(s).")
-    flash(f"Deleted {deleted_count} selected member(s).", "info")
+    log_activity("members_bulk_trashed", "members", f"Moved {trashed_count} selected member record(s) to Trash.")
+    flash(f"Moved {trashed_count} selected member(s) to Trash.", "info")
     return redirect(dest)
+
+
+@admin_bp.route("/members/delete-all", methods=("POST",))
+@permission_required("manage_members")
+def members_delete_all():
+    member_type = clean_form_text(request.form, "member_type", 20)
+    conn = get_db()
+    if member_type in ("founding", "community"):
+        cur = conn.execute(
+            "UPDATE members SET is_deleted = 1, deleted_at = datetime('now'), updated_at = datetime('now') WHERE is_deleted = 0 AND member_type = ?",
+            (member_type,),
+        )
+        scope = f"{member_type} member(s)"
+    else:
+        cur = conn.execute(
+            "UPDATE members SET is_deleted = 1, deleted_at = datetime('now'), updated_at = datetime('now') WHERE is_deleted = 0"
+        )
+        scope = "member(s)"
+    trashed_count = cur.rowcount
+    conn.commit()
+    log_activity("members_all_trashed", "members", f"Moved all {trashed_count} {scope} to Trash.")
+    flash(f"Moved {trashed_count} {scope} to Trash. You can restore them anytime from the Trash container.", "info")
+    return redirect(url_for("admin.members_list"))
+
+
+@admin_bp.route("/members/<int:member_id>/restore", methods=("POST",))
+@permission_required("manage_members")
+def members_restore(member_id: int):
+    row = query_one("SELECT full_name, member_code FROM members WHERE id = ? AND is_deleted = 1", (member_id,))
+    if not row:
+        flash("Member not found in Trash.", "info")
+        return redirect(url_for("admin.members_list") + "#trashContainer")
+    execute_db(
+        "UPDATE members SET is_deleted = 0, deleted_at = NULL, updated_at = datetime('now') WHERE id = ?",
+        (member_id,),
+    )
+    label = row["member_code"] or f"#{member_id}"
+    log_activity("member_restored", "members", f"Restored member {label} ({row['full_name']}) from Trash.")
+    flash(f"Restored {row['full_name']} ({label}) from Trash.", "success")
+    return redirect(url_for("admin.members_list"))
+
+
+@admin_bp.route("/members/trash/restore-all", methods=("POST",))
+@permission_required("manage_members")
+def members_restore_all():
+    conn = get_db()
+    cur = conn.execute(
+        "UPDATE members SET is_deleted = 0, deleted_at = NULL, updated_at = datetime('now') WHERE is_deleted = 1"
+    )
+    restored = cur.rowcount
+    conn.commit()
+    log_activity("members_trash_restored_all", "members", f"Restored all {restored} member(s) from Trash.")
+    flash(f"Restored {restored} member(s) from Trash.", "success")
+    return redirect(url_for("admin.members_list"))
+
+
+@admin_bp.route("/members/<int:member_id>/permanent-delete", methods=("POST",))
+@permission_required("manage_members")
+def members_permanent_delete(member_id: int):
+    row = query_one("SELECT full_name, member_code FROM members WHERE id = ? AND is_deleted = 1", (member_id,))
+    if not row:
+        flash("Only members in Trash can be permanently deleted.", "error")
+        return redirect(url_for("admin.members_list") + "#trashContainer")
+    execute_db("DELETE FROM members WHERE id = ? AND is_deleted = 1", (member_id,))
+    label = row["member_code"] or f"#{member_id}"
+    log_activity("member_permanently_deleted", "members", f"Permanently deleted member {label} ({row['full_name']}) from Trash.")
+    flash(f"Permanently deleted {row['full_name']} ({label}).", "info")
+    return redirect(url_for("admin.members_list") + "#trashContainer")
+
+
+@admin_bp.route("/members/trash/empty", methods=("POST",))
+@permission_required("manage_members")
+def members_empty_trash():
+    conn = get_db()
+    cur = conn.execute("DELETE FROM members WHERE is_deleted = 1")
+    removed = cur.rowcount
+    conn.commit()
+    log_activity("members_trash_emptied", "members", f"Permanently emptied Trash ({removed} member(s) removed).")
+    flash(f"Trash emptied permanently ({removed} member(s) removed).", "info")
+    return redirect(url_for("admin.members_list"))
 
 
 # ---------- Founding Member Applications ----------

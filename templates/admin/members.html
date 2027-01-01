@@ -107,6 +107,9 @@
       }})</a>
     <a href="{{ url_for('admin.members_list', type='community') }}"
       class="filter-pill{% if member_type == 'community' %} is-active{% endif %}">Community ({{ counts.community }})</a>
+    <a href="#trashContainer" class="filter-pill" style="{% if counts.trash > 0 %}border-color:rgba(220,38,38,0.35);color:#b91c1c;{% endif %}">
+      {{ icon('trash') }} Trash ({{ counts.trash }})
+    </a>
   </div>
 </div>
 
@@ -201,10 +204,38 @@
     </div>
   </form>
 
+  {% if members %}
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--bg-subtle,#f8fafc);border:1px solid var(--border-subtle,#e2e8f0);">
+      <label style="display:inline-flex;align-items:center;gap:8px;font-size:0.84rem;font-weight:600;cursor:pointer;margin:0;">
+        <input type="checkbox" id="selectAllMembers" style="width:16px;height:16px;accent-color:var(--purple-600,#7c3aed);">
+        <span>Select All (<span id="selectedMembersCount">0</span> selected)</span>
+      </label>
+      <div class="row-actions" style="flex-wrap:wrap;">
+        <form id="bulkTrashForm" method="post" action="{{ url_for('admin.members_bulk_delete') }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" id="btnTrashSelected" class="btn btn-outline btn-xs" disabled
+                  style="color:#b91c1c;border-color:rgba(220,38,38,0.35);"
+                  onclick="return confirm('Move selected student(s) to Trash? You can restore them anytime.');">
+            {{ icon('trash') }} Delete Selected
+          </button>
+        </form>
+        <form method="post" action="{{ url_for('admin.members_delete_all') }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if member_type %}<input type="hidden" name="member_type" value="{{ member_type }}">{% endif %}
+          <button type="submit" class="btn btn-danger btn-xs"
+                  onclick="return confirm('Move ALL {{ members | length }} {{ member_type ~ ' ' if member_type else '' }}student(s) to Trash at once? You can restore them anytime from Trash.');">
+            {{ icon('trash') }} Delete All (Move to Trash)
+          </button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+
   <div class="admin-table-wrap">
     <table class="admin-table">
       <thead>
         <tr>
+          <th style="width:36px;"></th>
           <th>Member ID</th>
           <th>Member &amp; Emails</th>
           <th>Enrollment No.</th>
@@ -219,6 +250,10 @@
         {% if members %}
         {% for m in members %}
         <tr>
+          <td>
+            <input type="checkbox" class="member-select-cb" form="bulkTrashForm" name="member_ids" value="{{ m.id }}"
+                   aria-label="Select {{ m.full_name }}" style="width:16px;height:16px;accent-color:var(--purple-600,#7c3aed);">
+          </td>
           <td>
             <strong>{{ m.member_code or ('#' ~ m.id) }}</strong>
             {% if m.application_code %}
@@ -250,15 +285,131 @@
                   <a href="{{ url_for('admin.certificate_generate', category='founding_member', member_id=m.id) }}" class="btn btn-primary btn-xs">{{ icon('award') }} Generate Cert</a>
                 {% endif %}
               {% endif %}
+              <form method="post" action="{{ url_for('admin.members_delete', member_id=m.id) }}" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-danger btn-xs" title="Move to Trash"
+                        aria-label="Move {{ m.full_name }} to Trash"
+                        onclick="return confirm('Move {{ m.full_name | e }} to Trash? You can restore anytime from Trash.');">
+                  {{ icon('trash') }} Delete
+                </button>
+              </form>
             </div>
           </td>
         </tr>
         {% endfor %}
         {% else %}
-        {{ empty_row(8, 'No members found. Approve Founding Member applications to populate this directory.') }}
+        {{ empty_row(9, 'No members found. Approve Founding Member applications to populate this directory.') }}
         {% endif %}
       </tbody>
     </table>
   </div>
 </section>
+
+{# ===================== TRASH CONTAINER ===================== #}
+<section class="card" id="trashContainer" style="border-left:4px solid #dc2626;">
+  <div class="card-head" style="flex-wrap:wrap;gap:10px;">
+    <div class="card-title-group">
+      <span class="card-icon" style="background:rgba(220,38,38,0.12);color:#dc2626;">{{ icon('trash') }}</span>
+      <div>
+        <h2>Trash ({{ counts.trash }})</h2>
+        <p style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;">
+          Deleted students are safely saved here. Restore them anytime, or permanently delete when you are sure.
+        </p>
+      </div>
+    </div>
+    {% if trashed_members %}
+      <div class="row-actions">
+        <form method="post" action="{{ url_for('admin.members_restore_all') }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-success-soft btn-xs"
+                  onclick="return confirm('Restore all {{ counts.trash }} student(s) from Trash back to Members?');">
+            {{ icon('check-circle') }} Restore All
+          </button>
+        </form>
+        <form method="post" action="{{ url_for('admin.members_empty_trash') }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-danger btn-xs"
+                  onclick="return confirm('PERMANENTLY delete all {{ counts.trash }} student(s) in Trash? This cannot be undone!');">
+            {{ icon('trash') }} Empty Trash
+          </button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Member ID</th>
+          <th>Student &amp; Email</th>
+          <th>Branch / Year</th>
+          <th>Category</th>
+          <th>Moved to Trash</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if trashed_members %}
+          {% for tm in trashed_members %}
+            <tr>
+              <td><strong>{{ tm.member_code or ('#' ~ tm.id) }}</strong></td>
+              <td>
+                <strong>{{ tm.full_name }}</strong>
+                <div style="font-size:0.74rem;color:var(--text-muted);">{{ tm.email }}</div>
+              </td>
+              <td>{{ tm.branch | branch_short }} · {{ tm.year_of_study }}</td>
+              <td><span class="badge {% if tm.member_type == 'founding' %}badge-purple{% else %}badge-blue{% endif %}">{{ tm.member_type | title }}</span></td>
+              <td style="white-space:nowrap;font-size:0.78rem;color:var(--text-muted);">{{ tm.deleted_at | fmt_date if tm.deleted_at else '—' }}</td>
+              <td>
+                <div class="row-actions">
+                  <form method="post" action="{{ url_for('admin.members_restore', member_id=tm.id) }}" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-success-soft btn-xs">{{ icon('check-circle') }} Restore</button>
+                  </form>
+                  <form method="post" action="{{ url_for('admin.members_permanent_delete', member_id=tm.id) }}" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-xs"
+                            onclick="return confirm('PERMANENTLY delete {{ tm.full_name | e }}? This cannot be undone.');">
+                      {{ icon('trash') }} Delete Forever
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          {{ empty_row(6, 'Trash is empty. Deleted students will appear here so you can restore them anytime.') }}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  var selectAll = document.getElementById('selectAllMembers');
+  var cbs = Array.prototype.slice.call(document.querySelectorAll('.member-select-cb'));
+  var countEl = document.getElementById('selectedMembersCount');
+  var bulkBtn = document.getElementById('btnTrashSelected');
+  if (!selectAll || !cbs.length) return;
+
+  function sync() {
+    var checked = cbs.filter(function (c) { return c.checked; }).length;
+    if (countEl) countEl.textContent = checked;
+    if (bulkBtn) bulkBtn.disabled = checked === 0;
+    selectAll.checked = checked > 0 && checked === cbs.length;
+    selectAll.indeterminate = checked > 0 && checked < cbs.length;
+  }
+
+  selectAll.addEventListener('change', function () {
+    cbs.forEach(function (c) { c.checked = selectAll.checked; });
+    sync();
+  });
+  cbs.forEach(function (c) { c.addEventListener('change', sync); });
+  sync();
+})();
+</script>
 {% endblock %}

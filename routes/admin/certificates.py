@@ -79,7 +79,7 @@ def _get_eligible_founding_members() -> list:
         """
         SELECT id, member_code, full_name, email, branch, year_of_study, approved_at
         FROM members
-        WHERE member_type = 'founding' AND status = 'active'
+        WHERE member_type = 'founding' AND status = 'active' AND is_deleted = 0
         ORDER BY full_name ASC
         """
     )
