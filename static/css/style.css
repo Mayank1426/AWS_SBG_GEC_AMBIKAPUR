@@ -100,7 +100,11 @@ textarea {
   font-size: inherit;
 }
 
-h1, h2, h3, h4, h5 {
+h1,
+h2,
+h3,
+h4,
+h5 {
   margin: 0;
   line-height: 1.22;
   color: var(--navy-900);
@@ -111,7 +115,8 @@ p {
   margin: 0;
 }
 
-ul, ol {
+ul,
+ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -247,7 +252,7 @@ ul, ol {
 }
 
 .nav-link.is-active,
-.nav-dropdown.is-active > .nav-dropdown-btn {
+.nav-dropdown.is-active>.nav-dropdown-btn {
   background: linear-gradient(135deg, var(--purple-600), var(--purple-500));
   color: #fff;
   box-shadow: 0 4px 12px rgba(109, 40, 217, 0.25);
@@ -487,11 +492,30 @@ ul, ol {
   height: 17px;
 }
 
-.icon-purple { background: #f1ebff; color: var(--purple-600); }
-.icon-blue   { background: #e8f3ff; color: var(--blue-600); }
-.icon-amber  { background: #fff4df; color: #d97706; }
-.icon-green  { background: #e6faef; color: #059669; }
-.icon-pink   { background: #ffeef5; color: #db2777; }
+.icon-purple {
+  background: #f1ebff;
+  color: var(--purple-600);
+}
+
+.icon-blue {
+  background: #e8f3ff;
+  color: var(--blue-600);
+}
+
+.icon-amber {
+  background: #fff4df;
+  color: #d97706;
+}
+
+.icon-green {
+  background: #e6faef;
+  color: #059669;
+}
+
+.icon-pink {
+  background: #ffeef5;
+  color: #db2777;
+}
 
 .badge {
   display: inline-flex;
@@ -504,12 +528,35 @@ ul, ol {
   letter-spacing: 0.01em;
 }
 
-.badge-purple { background: #ede9fe; color: var(--purple-700); }
-.badge-blue   { background: #dbeafe; color: #1d4ed8; }
-.badge-green  { background: #d1fae5; color: #047857; }
-.badge-amber  { background: #fef3c7; color: #b45309; }
-.badge-red    { background: #fee2e2; color: #b91c1c; }
-.badge-slate  { background: #eef0f6; color: #475569; }
+.badge-purple {
+  background: #ede9fe;
+  color: var(--purple-700);
+}
+
+.badge-blue {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.badge-green {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.badge-amber {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.badge-red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.badge-slate {
+  background: #eef0f6;
+  color: #475569;
+}
 
 /* ==========================================================================
    Reusable Page Hero (Inner pages)
@@ -602,10 +649,21 @@ ul, ol {
   object-fit: cover;
 }
 
-.ratio-16x9 { aspect-ratio: 16 / 9; }
-.ratio-4x3  { aspect-ratio: 4 / 3; }
-.ratio-1x1  { aspect-ratio: 1 / 1; }
-.ratio-tall { aspect-ratio: 4 / 3; }
+.ratio-16x9 {
+  aspect-ratio: 16 / 9;
+}
+
+.ratio-4x3 {
+  aspect-ratio: 4 / 3;
+}
+
+.ratio-1x1 {
+  aspect-ratio: 1 / 1;
+}
+
+.ratio-tall {
+  aspect-ratio: 4 / 3;
+}
 
 .media-placeholder {
   width: 100%;
@@ -725,9 +783,23 @@ ul, ol {
   border: 1px solid transparent;
 }
 
-.alert-success { background: var(--green-50); border-color: #a7f3d0; color: #065f46; }
-.alert-error   { background: var(--red-50);   border-color: #fecaca; color: #991b1b; }
-.alert-info    { background: var(--blue-50);  border-color: #bfdbfe; color: #1e40af; }
+.alert-success {
+  background: var(--green-50);
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.alert-error {
+  background: var(--red-50);
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.alert-info {
+  background: var(--blue-50);
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
 
 .alert-close {
   border: 0;
@@ -740,7 +812,9 @@ ul, ol {
   opacity: 0.7;
 }
 
-.alert-close:hover { opacity: 1; }
+.alert-close:hover {
+  opacity: 1;
+}
 
 /* ==========================================================================
    Forms & Filter Bars
@@ -1075,8 +1149,22 @@ textarea.form-control {
   border-radius: 3px;
 }
 
-.dot-orange { background: #ff9900; }
-.dot-teal   { background: #2dd4bf; }
-.dot-blue   { background: #38bdf8; }
-.dot-purple { background: #7c3aed; }
-.dot-pink   { background: #f472b6; }
+.dot-orange {
+  background: #ff9900;
+}
+
+.dot-teal {
+  background: #2dd4bf;
+}
+
+.dot-blue {
+  background: #38bdf8;
+}
+
+.dot-purple {
+  background: #7c3aed;
+}
+
+.dot-pink {
+  background: #f472b6;
+}

@@ -277,13 +277,16 @@
           <td style="white-space:nowrap;font-size:0.78rem;">{{ (m.approved_at or m.joined_at) | fmt_date }}</td>
           <td>
             <div class="row-actions">
-              <a href="{{ url_for('admin.members_list', member_id=m.id) }}" class="btn btn-outline btn-xs">{{ icon('edit') }} Edit</a>
+              <a href="{{ url_for('admin.members_list', member_id=m.id) }}" class="btn btn-outline btn-xs">{{
+                icon('edit') }} Edit</a>
               {% if m.member_type == 'founding' and m.status == 'active' %}
-                {% if m.fm_cert_id %}
-                  <a href="{{ url_for('admin.certificates_view', cert_id=m.fm_cert_id) }}" class="btn btn-outline btn-xs" target="_blank" rel="noopener">{{ icon('eye') }} View Cert</a>
-                {% else %}
-                  <a href="{{ url_for('admin.certificate_generate', category='founding_member', member_id=m.id) }}" class="btn btn-primary btn-xs">{{ icon('award') }} Generate Cert</a>
-                {% endif %}
+              {% if m.fm_cert_id %}
+              <a href="{{ url_for('admin.certificates_view', cert_id=m.fm_cert_id) }}" class="btn btn-outline btn-xs"
+                target="_blank" rel="noopener">{{ icon('eye') }} View Cert</a>
+              {% else %}
+              <a href="{{ url_for('admin.certificate_generate', category='founding_member', member_id=m.id) }}"
+                class="btn btn-primary btn-xs">{{ icon('award') }} Generate Cert</a>
+              {% endif %}
               {% endif %}
               <form method="post" action="{{ url_for('admin.members_delete', member_id=m.id) }}" style="margin:0;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
