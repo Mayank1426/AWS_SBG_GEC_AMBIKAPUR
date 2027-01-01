@@ -258,6 +258,7 @@ def events_import_attendees(event_id: int | None = None):
                 skipped += 1
             continue
 
+        conn.execute("SAVEPOINT sp_evt_import")
         try:
             conn.execute(
                 """
@@ -267,8 +268,11 @@ def events_import_attendees(event_id: int | None = None):
                 """,
                 (target_id, full_name, email, phone, student_id, branch, year_of_study, import_status),
             )
+            conn.execute("RELEASE SAVEPOINT sp_evt_import")
             added += 1
         except DB_INTEGRITY_ERRORS:
+            conn.execute("ROLLBACK TO SAVEPOINT sp_evt_import")
+            conn.execute("RELEASE SAVEPOINT sp_evt_import")
             skipped += 1
 
     conn.commit()

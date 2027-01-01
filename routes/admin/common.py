@@ -211,77 +211,80 @@ def _read_xlsx_rows(raw_bytes: bytes) -> tuple[list[str], list[dict[str, str]], 
     ns_rel = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw_bytes))
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, OSError, ValueError):
         return [], [], "Invalid Excel (.xlsx) file. Please upload a valid .xlsx or .csv file."
 
-    with zf:
-        names = set(zf.namelist())
-        shared_strings: list[str] = []
-        if "xl/sharedStrings.xml" in names:
-            ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
-            for si in ss_root.findall(f"{ns_main}si"):
-                parts = [t.text or "" for t in si.iter(f"{ns_main}t")]
-                shared_strings.append("".join(parts))
+    try:
+        with zf:
+            names = set(zf.namelist())
+            shared_strings: list[str] = []
+            if "xl/sharedStrings.xml" in names:
+                ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+                for si in ss_root.findall(f"{ns_main}si"):
+                    parts = [t.text or "" for t in si.iter(f"{ns_main}t")]
+                    shared_strings.append("".join(parts))
 
-        # Locate the first worksheet reliably via workbook.xml + rels, falling back to sheet1.xml.
-        sheet_path = "xl/worksheets/sheet1.xml"
-        if "xl/workbook.xml" in names and "xl/_rels/workbook.xml.rels" in names:
-            try:
-                wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
-                first_sheet = wb_root.find(f".//{ns_main}sheet")
-                if first_sheet is not None:
-                    rid = first_sheet.get(f"{ns_rel}id", "")
-                    rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
-                    for rel in rels_root:
-                        if rel.get("Id") == rid:
-                            target = (rel.get("Target") or "").lstrip("/")
-                            if target.startswith("xl/"):
-                                candidate = target
-                            else:
-                                candidate = f"xl/{target}"
-                            if candidate in names:
-                                sheet_path = candidate
-                            break
-            except ET.ParseError:
-                pass
+            # Locate the first worksheet reliably via workbook.xml + rels, falling back to sheet1.xml.
+            sheet_path = "xl/worksheets/sheet1.xml"
+            if "xl/workbook.xml" in names and "xl/_rels/workbook.xml.rels" in names:
+                try:
+                    wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+                    first_sheet = wb_root.find(f".//{ns_main}sheet")
+                    if first_sheet is not None:
+                        rid = first_sheet.get(f"{ns_rel}id", "")
+                        rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+                        for rel in rels_root:
+                            if rel.get("Id") == rid:
+                                target = (rel.get("Target") or "").lstrip("/")
+                                if target.startswith("xl/"):
+                                    candidate = target
+                                else:
+                                    candidate = f"xl/{target}"
+                                if candidate in names:
+                                    sheet_path = candidate
+                                break
+                except ET.ParseError:
+                    pass
 
-        if sheet_path not in names:
-            sheet_candidates = sorted(n for n in names if n.startswith("xl/worksheets/") and n.endswith(".xml"))
-            if not sheet_candidates:
-                return [], [], "No worksheet found inside the Excel file."
-            sheet_path = sheet_candidates[0]
+            if sheet_path not in names:
+                sheet_candidates = sorted(n for n in names if n.startswith("xl/worksheets/") and n.endswith(".xml"))
+                if not sheet_candidates:
+                    return [], [], "No worksheet found inside the Excel file."
+                sheet_path = sheet_candidates[0]
 
-        ws_root = ET.fromstring(zf.read(sheet_path))
-        matrix: list[list[str]] = []
-        for row_el in ws_root.findall(f".//{ns_main}sheetData/{ns_main}row"):
-            cells: dict[int, str] = {}
-            max_col = -1
-            for c_el in row_el.findall(f"{ns_main}c"):
-                ref = c_el.get("r", "")
-                col_idx = _col_ref_to_index(ref) if ref else (max_col + 1)
-                c_type = c_el.get("t", "")
-                val = ""
-                if c_type == "s":
-                    v_el = c_el.find(f"{ns_main}v")
-                    if v_el is not None and v_el.text and v_el.text.isdigit():
-                        s_idx = int(v_el.text)
-                        if 0 <= s_idx < len(shared_strings):
-                            val = shared_strings[s_idx]
-                elif c_type == "inlineStr":
-                    val = "".join(t.text or "" for t in c_el.iter(f"{ns_main}t"))
-                elif c_type == "b":
-                    v_el = c_el.find(f"{ns_main}v")
-                    val = "TRUE" if (v_el is not None and v_el.text == "1") else "FALSE"
-                else:
-                    v_el = c_el.find(f"{ns_main}v")
-                    val = (v_el.text or "") if v_el is not None else ""
-                cells[col_idx] = val.strip()
-                if col_idx > max_col:
-                    max_col = col_idx
-            if max_col >= 0:
-                row_vals = [cells.get(i, "") for i in range(max_col + 1)]
-                if any(row_vals):
-                    matrix.append(row_vals)
+            ws_root = ET.fromstring(zf.read(sheet_path))
+            matrix: list[list[str]] = []
+            for row_el in ws_root.findall(f".//{ns_main}sheetData/{ns_main}row"):
+                cells: dict[int, str] = {}
+                max_col = -1
+                for c_el in row_el.findall(f"{ns_main}c"):
+                    ref = c_el.get("r", "")
+                    col_idx = _col_ref_to_index(ref) if ref else (max_col + 1)
+                    c_type = c_el.get("t", "")
+                    val = ""
+                    if c_type == "s":
+                        v_el = c_el.find(f"{ns_main}v")
+                        if v_el is not None and v_el.text and v_el.text.isdigit():
+                            s_idx = int(v_el.text)
+                            if 0 <= s_idx < len(shared_strings):
+                                val = shared_strings[s_idx]
+                    elif c_type == "inlineStr":
+                        val = "".join(t.text or "" for t in c_el.iter(f"{ns_main}t"))
+                    elif c_type == "b":
+                        v_el = c_el.find(f"{ns_main}v")
+                        val = "TRUE" if (v_el is not None and v_el.text == "1") else "FALSE"
+                    else:
+                        v_el = c_el.find(f"{ns_main}v")
+                        val = (v_el.text or "") if v_el is not None else ""
+                    cells[col_idx] = val.strip()
+                    if col_idx > max_col:
+                        max_col = col_idx
+                if max_col >= 0:
+                    row_vals = [cells.get(i, "") for i in range(max_col + 1)]
+                    if any(row_vals):
+                        matrix.append(row_vals)
+    except (ET.ParseError, KeyError, ValueError, zipfile.BadZipFile, OSError):
+        return [], [], "Could not read this Excel (.xlsx) file. Please re-save it as .xlsx or export as .csv."
 
     if not matrix:
         return [], [], "Excel worksheet is empty."
@@ -334,4 +337,6 @@ def parse_spreadsheet_rows(file_storage) -> tuple[list[str], list[dict[str, str]
                 rows.append(cleaned)
         return headers, rows, None
 
+    if ext == ".xls":
+        return [], [], "Legacy .xls files are not supported. Please save/export as .xlsx or .csv from Excel or Google Sheets."
     return [], [], "Unsupported file format. Please upload a .csv or .xlsx (Excel) file."

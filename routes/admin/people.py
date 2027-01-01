@@ -248,15 +248,21 @@ def members_add():
     conn = get_db()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        existing = conn.execute(
-            """
-            SELECT id, member_code FROM members
-            WHERE LOWER(TRIM(email)) = ?
-               OR (? IS NOT NULL AND student_id IS NOT NULL AND UPPER(REPLACE(TRIM(student_id), ' ', '')) = ?)
-            LIMIT 1
-            """,
-            (email, student_id, student_id or ""),
-        ).fetchone()
+        if student_id:
+            existing = conn.execute(
+                """
+                SELECT id, member_code FROM members
+                WHERE LOWER(TRIM(email)) = ?
+                   OR (student_id IS NOT NULL AND UPPER(REPLACE(TRIM(student_id), ' ', '')) = ?)
+                LIMIT 1
+                """,
+                (email, student_id),
+            ).fetchone()
+        else:
+            existing = conn.execute(
+                "SELECT id, member_code FROM members WHERE LOWER(TRIM(email)) = ? LIMIT 1",
+                (email,),
+            ).fetchone()
         if existing:
             conn.rollback()
             flash(f"Member already exists ({existing['member_code'] or existing['id']}). Duplicate blocked.", "info")
@@ -317,61 +323,80 @@ def members_import_csv():
     errors: list[str] = []
     conn = get_db()
 
-    for idx, row in enumerate(rows, start=2):
-        full_name = " ".join((row.get(col_name) or "").strip().split())[:120]
-        email = normalize_email(row.get(col_college_email) or "")[:180]
-        personal_email = normalize_email(row.get(col_personal_email) or "")[:180] if col_personal_email else ""
-        if personal_email == email:
-            personal_email = ""
-        branch = (row.get(col_branch) or "").strip()[:100] if col_branch else "Other"
-        if not branch:
-            branch = "Other"
-        year_of_study = (row.get(col_year) or "").strip()[:20] if col_year else "1st Year"
-        if not year_of_study:
-            year_of_study = "1st Year"
-        raw_sid = (row.get(col_sid) or "").strip()[:40] if col_sid else ""
-        student_id = normalize_student_id(raw_sid) or None
-        phone = (row.get(col_phone) or "").strip()[:25] if col_phone else ""
-
-        if not full_name and not email:
-            continue  # skip blank trailing rows
-        if len(full_name) < 2 or not is_valid_email(email):
-            if personal_email and is_valid_email(personal_email):
-                email = personal_email
+    # Maintain an outer transaction on both SQLite & PostgreSQL; use per-row SAVEPOINT
+    # so a duplicate/constraint error never leaves PostgreSQL in an aborted transaction state.
+    try:
+        for idx, row in enumerate(rows, start=2):
+            full_name = " ".join((row.get(col_name) or "").strip().split())[:120]
+            email = normalize_email(row.get(col_college_email) or "")[:180]
+            personal_email = normalize_email(row.get(col_personal_email) or "")[:180] if col_personal_email else ""
+            if personal_email == email:
                 personal_email = ""
+            branch = (row.get(col_branch) or "").strip()[:100] if col_branch else "Other"
+            if not branch:
+                branch = "Other"
+            year_of_study = (row.get(col_year) or "").strip()[:20] if col_year else "1st Year"
+            if not year_of_study:
+                year_of_study = "1st Year"
+            raw_sid = (row.get(col_sid) or "").strip()[:40] if col_sid else ""
+            student_id = normalize_student_id(raw_sid) or None
+            phone = (row.get(col_phone) or "").strip()[:25] if col_phone else ""
+
+            if not full_name and not email:
+                continue  # skip blank trailing rows
+            if len(full_name) < 2 or not is_valid_email(email):
+                if personal_email and is_valid_email(personal_email):
+                    email = personal_email
+                    personal_email = ""
+                else:
+                    errors.append(f"Row {idx}: invalid name or email")
+                    continue
+
+            if student_id:
+                existing = conn.execute(
+                    """
+                    SELECT id FROM members
+                    WHERE LOWER(TRIM(email)) = ?
+                       OR (student_id IS NOT NULL AND UPPER(REPLACE(TRIM(student_id), ' ', '')) = ?)
+                    LIMIT 1
+                    """,
+                    (email, student_id),
+                ).fetchone()
             else:
-                errors.append(f"Row {idx}: invalid name or email")
+                existing = conn.execute(
+                    "SELECT id FROM members WHERE LOWER(TRIM(email)) = ? LIMIT 1",
+                    (email,),
+                ).fetchone()
+            if existing:
+                skipped += 1
                 continue
 
-        existing = conn.execute(
-            """
-            SELECT id FROM members
-            WHERE LOWER(TRIM(email)) = ?
-               OR (? IS NOT NULL AND student_id IS NOT NULL AND UPPER(REPLACE(TRIM(student_id), ' ', '')) = ?)
-            LIMIT 1
-            """,
-            (email, student_id, student_id or ""),
-        ).fetchone()
-        if existing:
-            skipped += 1
-            continue
+            conn.execute("SAVEPOINT sp_member_import")
+            try:
+                code = generate_member_code(conn, member_type)
+                conn.execute(
+                    """
+                    INSERT INTO members
+                        (member_code, full_name, email, personal_email, phone, student_id,
+                         branch, year_of_study, member_type, status, approved_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', datetime('now'))
+                    """,
+                    (code, full_name, email, personal_email, phone, student_id, branch, year_of_study, member_type),
+                )
+                conn.execute("RELEASE SAVEPOINT sp_member_import")
+                added += 1
+            except DB_INTEGRITY_ERRORS:
+                conn.execute("ROLLBACK TO SAVEPOINT sp_member_import")
+                conn.execute("RELEASE SAVEPOINT sp_member_import")
+                skipped += 1
 
-        try:
-            code = generate_member_code(conn, member_type)
-            conn.execute(
-                """
-                INSERT INTO members
-                    (member_code, full_name, email, personal_email, phone, student_id,
-                     branch, year_of_study, member_type, status, approved_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', datetime('now'))
-                """,
-                (code, full_name, email, personal_email, phone, student_id, branch, year_of_study, member_type),
-            )
-            added += 1
-        except DB_INTEGRITY_ERRORS:
-            skipped += 1
-
-    conn.commit()
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        from flask import current_app
+        current_app.logger.exception("Members CSV/Excel import failed")
+        flash("Import failed due to a database or file error. No partial records were saved — please check the file and try again.", "error")
+        return redirect(url_for("admin.members_list"))
     log_activity("members_imported", "members", f"Imported {added} {member_type} member(s) from spreadsheet ({skipped} duplicates skipped, {len(errors)} invalid).")
     msg = f"Import complete: {added} added, {skipped} duplicate(s) skipped."
     if errors:
