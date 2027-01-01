@@ -44,6 +44,8 @@
     {% include 'components/popup.html' %}
   {% endif %}
 
+  {% include 'components/whatsapp_float.html' %}
+
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>

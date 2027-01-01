@@ -263,6 +263,33 @@ def settings_page():
     )
 
 
+@admin_bp.route("/settings/whatsapp", methods=("POST",))
+@permission_required("manage_settings")
+def save_whatsapp_settings():
+    wa_url = clean_form_text(request.form, "social_whatsapp", 400)
+    wa_label = clean_form_text(request.form, "whatsapp_float_label", 40) or "Join WhatsApp"
+    wa_enabled = "1" if request.form.get("whatsapp_float_enabled") == "1" else "0"
+
+    if wa_url and not is_valid_url(wa_url):
+        flash("WhatsApp link must start with https:// or http:// (e.g. https://chat.whatsapp.com/...).", "error")
+        return redirect(url_for("admin.settings_page"))
+
+    upsert_settings({
+        "social_whatsapp": wa_url,
+        "whatsapp_float_label": wa_label,
+        "whatsapp_float_enabled": wa_enabled,
+    })
+    state = "ENABLED" if (wa_enabled == "1" and wa_url) else "HIDDEN"
+    log_activity("whatsapp_updated", "settings", f"Updated WhatsApp Community link (button={state}).")
+    if wa_url and wa_enabled == "1":
+        flash("WhatsApp link saved! The pulsing Join WhatsApp button is now live on the website.", "success")
+    elif not wa_url:
+        flash("WhatsApp link cleared. The floating button is hidden until you add a link.", "info")
+    else:
+        flash("WhatsApp link saved, with the floating button currently hidden.", "info")
+    return redirect(url_for("admin.settings_page"))
+
+
 @admin_bp.route("/settings/maintenance-toggle", methods=("POST",))
 @permission_required("manage_settings")
 def maintenance_toggle():
