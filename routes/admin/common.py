@@ -168,9 +168,15 @@ def get_media_choices() -> list:
 
 
 def upsert_settings(pairs: dict[str, str]) -> None:
-    """Update multiple website_settings keys transactionally."""
+    """Update multiple website_settings keys in a single transaction and invalidate cache."""
+    if not pairs:
+        return
+    from db import get_db
+    from routes.helpers import invalidate_settings_cache
+
+    conn = get_db()
     for key, value in pairs.items():
-        execute_db(
+        conn.execute(
             """
             INSERT INTO website_settings (setting_key, setting_value, updated_at)
             VALUES (?, ?, datetime('now'))
@@ -180,6 +186,8 @@ def upsert_settings(pairs: dict[str, str]) -> None:
             """,
             (key, value),
         )
+    conn.commit()
+    invalidate_settings_cache()
 
 
 def match_spreadsheet_col(headers: list[str], aliases: tuple[str, ...]) -> str | None:

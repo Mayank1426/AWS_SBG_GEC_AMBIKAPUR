@@ -168,7 +168,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     # Request security & maintenance lifecycle hooks
     @app.before_request
     def security_before_request():
-        if request.path in ("/health", "/favicon.ico"):
+        if request.path in ("/health", "/favicon.ico") or request.path.startswith("/static/"):
             return None
         load_current_admin()
         validate_csrf_request()
@@ -223,6 +223,9 @@ def create_app(config_class: type[Config] = Config) -> Flask:
                     )
         except Exception:
             pass
+        # Cache static assets aggressively in browsers so CSS/JS/images load instantaneously on page switches.
+        if request.path.startswith("/static/") and response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return apply_security_headers(response)
 
     # Register modular blueprints & CLI commands

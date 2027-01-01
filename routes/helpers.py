@@ -1,11 +1,13 @@
 """Shared helpers, validators, and reusable database queries across blueprints."""
 
 import re
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import current_app, url_for
+from flask import current_app, g, url_for
 
 from db import query_all, query_one
 from services.storage import is_supabase_path, public_url as supabase_public_url
@@ -89,10 +91,49 @@ def should_display_popup(site_cfg: dict, endpoint: str | None, path: str = "") -
     return bool(page_key and page_key in allowed)
 
 
+_SETTINGS_TTL_SEC = 15.0
+_settings_cache_lock = threading.Lock()
+_settings_cache: dict[str, tuple[float, dict[str, str]]] = {}
+
+
+def _settings_cache_key() -> str:
+    url = (current_app.config.get("DATABASE_URL") or "").strip()
+    if url:
+        return f"pg:{url}"
+    return f"sqlite:{current_app.config.get('DATABASE_PATH', '')}"
+
+
+def invalidate_settings_cache() -> None:
+    """Clear both per-request and short-TTL website_settings caches immediately after updates."""
+    try:
+        g.pop("_site_settings", None)
+    except RuntimeError:
+        pass
+    with _settings_cache_lock:
+        _settings_cache.clear()
+
+
 def get_site_settings() -> dict[str, str]:
-    """Load all website_settings rows as a flat key -> value dict."""
+    """Load all website_settings rows using per-request + 15s TTL cache (instant invalidation on write)."""
+    cached_req = g.get("_site_settings")
+    if cached_req is not None:
+        return cached_req
+
+    key = _settings_cache_key()
+    now = time.monotonic()
+    with _settings_cache_lock:
+        entry = _settings_cache.get(key)
+        if entry is not None and (now - entry[0]) < _SETTINGS_TTL_SEC:
+            data = dict(entry[1])
+            g._site_settings = data
+            return data
+
     rows = query_all("SELECT setting_key, setting_value FROM website_settings")
-    return {row["setting_key"]: row["setting_value"] for row in rows}
+    data = {row["setting_key"]: row["setting_value"] for row in rows}
+    with _settings_cache_lock:
+        _settings_cache[key] = (now, dict(data))
+    g._site_settings = data
+    return data
 
 
 def get_unique_founding_cert_count() -> int:
@@ -115,28 +156,27 @@ def get_unique_founding_cert_count() -> int:
 
 
 def get_raw_visits() -> int:
-    """Return actual recorded public website visits from daily_visits."""
+    """Return actual recorded public website visits from daily_visits (cached per request)."""
+    cached = g.get("_raw_visits")
+    if cached is not None:
+        return cached
     row = query_one("SELECT COALESCE(SUM(visits), 0) AS total FROM daily_visits")
-    return int(row["total"]) if row and row["total"] is not None else 0
+    val = int(row["total"]) if row and row["total"] is not None else 0
+    g._raw_visits = val
+    return val
 
 
 def get_visitor_count_mode() -> str:
     """Return active visitor counter display mode: 'actual' or 'dummy'."""
-    row = query_one(
-        "SELECT setting_value FROM website_settings WHERE setting_key = 'visitor_count_mode'"
-    )
-    mode = (row["setting_value"] if row else "actual").strip().lower()
+    mode = (get_site_settings().get("visitor_count_mode") or "actual").strip().lower()
     return "dummy" if mode == "dummy" else "actual"
 
 
 def get_dummy_visits() -> int:
     """Return dummy visitor count (raw recorded visits + admin-configured offset)."""
     raw = get_raw_visits()
-    offset_row = query_one(
-        "SELECT setting_value FROM website_settings WHERE setting_key = 'visitor_count_offset'"
-    )
     try:
-        offset = int((offset_row["setting_value"] if offset_row else "0") or 0)
+        offset = int((get_site_settings().get("visitor_count_offset") or "0") or 0)
     except (ValueError, TypeError):
         offset = 0
     return max(0, raw + offset)
@@ -150,17 +190,16 @@ def get_total_visits() -> int:
 
 
 def get_community_stats() -> dict:
-    """Compute real database-driven homepage statistics with zero fabricated numbers."""
+    """Compute real database-driven homepage statistics in minimal DB round-trips."""
     founding_count = get_unique_founding_cert_count()
-    events_count = query_one(
-        "SELECT COUNT(*) AS total FROM events WHERE status IN ('completed', 'ongoing', 'upcoming')"
-    )["total"]
-    completed_events_count = query_one(
-        "SELECT COUNT(*) AS total FROM events WHERE status = 'completed'"
-    )["total"]
-    certificates_count = query_one(
-        "SELECT COUNT(*) AS total FROM certificates WHERE status = 'issued'"
-    )["total"]
+    counts_row = query_one(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM events WHERE status IN ('completed', 'ongoing', 'upcoming')) AS total_events,
+            (SELECT COUNT(*) FROM events WHERE status = 'completed') AS completed_events,
+            (SELECT COUNT(*) FROM certificates WHERE status = 'issued') AS certificates_issued
+        """
+    )
     top_student = query_one(
         """
         SELECT m.full_name, m.branch, m.year_of_study, l.points, l.events_attended
@@ -173,9 +212,9 @@ def get_community_stats() -> dict:
     )
     return {
         "founding_members": founding_count,
-        "events_conducted": completed_events_count,
-        "total_events": events_count,
-        "certificates_issued": certificates_count,
+        "events_conducted": counts_row["completed_events"] if counts_row else 0,
+        "total_events": counts_row["total_events"] if counts_row else 0,
+        "certificates_issued": counts_row["certificates_issued"] if counts_row else 0,
         "total_visits": get_total_visits(),
         "top_student": top_student,
     }

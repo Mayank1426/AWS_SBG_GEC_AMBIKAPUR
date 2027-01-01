@@ -7,6 +7,7 @@ placeholders. When unset, the app falls back cleanly to local SQLite for offline
 
 import re
 import sqlite3
+import threading
 from pathlib import Path
 
 from flask import current_app, g
@@ -319,6 +320,14 @@ class _PgConnectionWrapper:
     def __init__(self, raw_conn):
         self._conn = raw_conn
 
+    @property
+    def closed(self) -> bool:
+        return bool(getattr(self._conn, "closed", False))
+
+    @property
+    def broken(self) -> bool:
+        return bool(getattr(self._conn, "broken", False))
+
     def execute(self, sql: str, params=()):
         pg_sql, wants_id = _adapt_sql_for_pg(sql)
         cur = self._conn.cursor(row_factory=dict_row)
@@ -353,26 +362,53 @@ class _PgConnectionWrapper:
         self._conn.close()
 
 
+_pg_local = threading.local()
+
+
 def _open_pg_connection(database_url: str) -> _PgConnectionWrapper:
     if not HAS_PSYCOPG:
         raise RuntimeError(
             "DATABASE_URL points to PostgreSQL, but 'psycopg' is not installed. Run: pip install psycopg[binary]"
         )
     # Require SSL for Supabase / cloud Postgres unless explicitly disabled (e.g. localhost testing)
-    kwargs = {"connect_timeout": 10}
+    kwargs = {
+        "connect_timeout": 10,
+        "prepare_threshold": None,  # Required for Supabase Transaction Pooler (port 6543)
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 3,
+    }
     if "sslmode=" not in database_url and "localhost" not in database_url and "127.0.0.1" not in database_url:
         kwargs["sslmode"] = "require"
-    # Disable server-side prepared statements for Supabase Transaction Pooler (port 6543) compatibility
-    kwargs["prepare_threshold"] = None
     raw = psycopg.connect(database_url, **kwargs)
     return _PgConnectionWrapper(raw)
 
 
+def _get_warm_pg_connection(database_url: str) -> _PgConnectionWrapper:
+    """Reuse a persistent thread-local PostgreSQL connection to avoid TLS handshake per request."""
+    cached = getattr(_pg_local, "conn", None)
+    cached_url = getattr(_pg_local, "url", None)
+    if cached is not None and cached_url == database_url and not cached.closed and not cached.broken:
+        return cached
+    if cached is not None:
+        try:
+            cached.close()
+        except Exception:
+            pass
+    conn = _open_pg_connection(database_url)
+    _pg_local.conn = conn
+    _pg_local.url = database_url
+    return conn
+
+
 def get_db():
-    """Return the request-scoped DB connection (Supabase PostgreSQL or SQLite fallback)."""
+    """Return the request-scoped DB connection (warm pooled PostgreSQL or SQLite fallback)."""
     if "db" not in g:
         if is_postgres():
-            g.db = _open_pg_connection(current_app.config["DATABASE_URL"])
+            db_url = current_app.config["DATABASE_URL"]
+            g.db = _get_warm_pg_connection(db_url)
+            g._db_is_pg = True
         else:
             db_path = Path(current_app.config["DATABASE_PATH"])
             db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -382,13 +418,39 @@ def get_db():
             conn.execute("PRAGMA foreign_keys = ON;")
             conn.execute("PRAGMA journal_mode = WAL;")
             g.db = conn
+            g._db_is_pg = False
     return g.db
 
 
-def close_db(_exc=None) -> None:
-    """Close the request-scoped database connection cleanly at teardown."""
+def close_db(exc=None) -> None:
+    """Cleanly return warm PostgreSQL connection or close SQLite connection at teardown."""
     conn = g.pop("db", None)
-    if conn is not None:
+    was_pg = g.pop("_db_is_pg", False)
+    if conn is None:
+        return
+    if was_pg:
+        try:
+            if exc is not None or conn.closed or conn.broken:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                if conn.closed or conn.broken:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                    _pg_local.conn = None
+            else:
+                # Reset any lingering read transaction so connection stays idle & healthy
+                conn.rollback()
+        except Exception:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            _pg_local.conn = None
+    else:
         try:
             conn.close()
         except Exception:
