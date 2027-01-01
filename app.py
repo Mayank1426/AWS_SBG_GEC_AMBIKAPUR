@@ -223,9 +223,13 @@ def create_app(config_class: type[Config] = Config) -> Flask:
                     )
         except Exception:
             pass
-        # Cache static assets aggressively in browsers so CSS/JS/images load instantaneously on page switches.
-        if request.path.startswith("/static/") and response.status_code == 200:
-            response.headers.setdefault("Cache-Control", "public, max-age=86400")
+        # Override Flask's default no-cache on public static assets (CSS/JS/images/favicon) for instant page switches.
+        if (
+            request.path.startswith("/static/")
+            and not request.path.startswith("/static/generated_certificates/")
+            and response.status_code == 200
+        ):
+            response.headers["Cache-Control"] = "public, max-age=86400"
         return apply_security_headers(response)
 
     # Register modular blueprints & CLI commands
